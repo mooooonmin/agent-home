@@ -33,5 +33,5 @@ jobs:
       - name: 린트
         run: ruff check .
       - name: 테스트
-        # 테스트가 아직 없으면(종료 코드 5) 통과로 봅니다.
-        run: pytest || [ $? -eq 5 ]
+        # 프로젝트 테스트(tests/)가 없으면 실패합니다. 전체로 돌리면 scripts/의 검사 도구 테스트만으로 통과해 버립니다.
+        run: python -m pytest tests

@@ -14,6 +14,7 @@
 - git 패턴 파일: `.gitattributes`·`.gitignore`의 중괄호 패턴(`*.{a,b}`). git은 중괄호를 펼치지 않아 아무 파일에도 맞지 않음
 - 에이전트 훅 설정: `.claude/settings.json`, `.codex/hooks.json`이 가리키는 Python 스크립트가 있는지
   (없으면 python이 종료 코드 2로 끝나 두 도구 모두 훅이 "막음"으로 처리함)
+- 채우지 않은 자리표시: `README.md`, `AGENTS.md`, `docs/exec-plans/active/`에 남은 템플릿의 `<설치>` 같은 칸
 - 커밋 제목: `type(scope): 설명` 형식(Conventional Commits)인지, 설명이 "수정"처럼 결과를 알 수 없는 말뿐인지.
   기본은 아직 어느 원격에도 올리지 않은 커밋을, `--commits 범위`를 주면 그 범위(예: CI의 `origin/main..HEAD`)를 봅니다.
   병합 커밋과 git이 만든 되돌리기 커밋(`Revert "..."`, `Reapply "..."`)은 건너뜁니다.
@@ -64,6 +65,16 @@ GIT_REVERT_TITLE = re.compile(r'^(?:Revert|Reapply) ".*"$')
 # 공통 규칙이 결과를 알 수 없다고 든 설명
 VAGUE_DESCRIPTIONS = frozenset({"수정", "개선", "작업 완료"})
 UNPUSHED = ("HEAD", "--not", "--remotes")
+# 새 프로젝트를 만들 때 채워야 하는 칸. `todo add <할 일>` 같은 정상 문서를 잘못 잡지 않게 템플릿의 문구와 정확히 같은 것만 봅니다.
+# agent-home의 test_new_project.py가 템플릿과 이 목록이 어긋나지 않는지 확인합니다.
+TEMPLATE_PLACEHOLDERS = (
+    "<이 저장소가 무엇인지 한두 문장>", "<구조·모듈 문서>", "<이 저장소에 자주 하는 작업>", "<담당 문서>",
+    "<설치>", "<실행>", "<앱·CLI를 띄우는 명령과 열 주소>", "<확인할 화면, 요청, 출력과 기대 결과>", "<주요 폴더와 역할>",
+    '<공통 규칙과 다른 점, 주의할 점. 확인된 사실은 "이 저장소에서는 ..."으로 쓰고 근거를 붙임>',
+    "<언어·런타임 버전, 도구>", "<설치 명령>", "<실행 명령>", "<테스트 명령>", "<이번에 하지 않을 것>",
+)
+PLACEHOLDER_FILES = frozenset({"README.md", "AGENTS.md"})
+PLACEHOLDER_DIR = "docs/exec-plans/active/"
 TEXT_SUFFIXES = {
     ".md", ".py", ".js", ".ts", ".tsx", ".jsx", ".java", ".kt", ".go", ".dart", ".rs", ".sh",
     ".yml", ".yaml", ".json", ".toml", ".gradle", ".txt", ".html", ".css", ".xml", ".ps1",
@@ -293,6 +304,19 @@ def check_hook_scripts(root: Path, files: list[str]) -> list[str]:
     return errors
 
 
+def check_placeholders(root: Path, files: list[str]) -> list[str]:
+    errors = []
+    for rel in files:
+        if rel not in PLACEHOLDER_FILES and not (rel.startswith(PLACEHOLDER_DIR) and rel.endswith(".md")):
+            continue
+        for no, line in enumerate(read_lines(root / rel), 1):
+            errors += [
+                f"{rel}:{no}: 채우지 않은 자리표시가 있습니다 (실제 내용으로 채우거나, 필요 없으면 그 줄을 지움): {placeholder}"
+                for placeholder in TEMPLATE_PLACEHOLDERS if placeholder in line
+            ]
+    return errors
+
+
 def commit_title_problem(title: str) -> str | None:
     if GIT_REVERT_TITLE.match(title):
         return None
@@ -344,6 +368,7 @@ def run_all(
         *check_skill_mirror(root, files),
         *check_hook_scripts(root, files),
         *check_git_brace_patterns(root, files),
+        *check_placeholders(root, files),
         *check_commit_titles(root, commit_range),
     ]
 

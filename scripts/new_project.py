@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import importlib.util
+import json
 import re
 import subprocess
 import sys
@@ -48,6 +49,8 @@ class LanguageSetup:
     lint_files: tuple[tuple[str, str], ...]  # (templates/lint 안의 경로, 프로젝트 안의 경로)
     commands: str  # AGENTS.md의 명령어 칸에 넣을 포맷·린트·테스트 명령
     gitignore: str  # .gitignore에 덧붙일 줄
+    skeleton_file: str  # 언어 뼈대가 생겼는지 알 수 있는 파일. 이 파일이 생긴 뒤부터 끝내기 전 훅이 checks를 돌림
+    checks: tuple[tuple[str, ...], ...]  # 끝내기 전 훅이 돌릴 명령. 파일을 고치지 않는 것만
 
 
 LANGUAGE_SETUPS = {
@@ -55,27 +58,45 @@ LANGUAGE_SETUPS = {
         (),
         "./gradlew spotlessApply   # 포맷\n./gradlew test            # 테스트(ArchUnit 포함)\n./gradlew build           # 전체 빌드",
         "out/\n*.iml\nbin/",
+        "gradlew",
+        (("./gradlew", "build"),),
     ),
     "python": LanguageSetup(
         (("python/ruff.toml", "ruff.toml"),),
-        "ruff format .              # 포맷\nruff check --fix .         # 린트\npytest                     # 테스트",
+        "ruff format .              # 포맷\nruff check --fix .         # 린트\npytest tests               # 테스트",
         "*.egg-info/\n.coverage\nhtmlcov/",
+        "pyproject.toml",
+        # pytest는 tests로 좁힙니다. 전체로 돌리면 scripts/의 검사 도구 테스트가 잡혀, 프로젝트 테스트가 없어도 통과함
+        (("ruff", "format", "--check", "."), ("ruff", "check", "."), ("python", "-m", "pytest", "-q", "tests")),
     ),
     "typescript": LanguageSetup(
-        (("typescript/eslint.config.js", "eslint.config.js"), ("typescript/.prettierrc.json", ".prettierrc.json")),
+        (("typescript/eslint.config.js", "eslint.config.js"), ("typescript/.prettierrc.json", ".prettierrc.json"),
+         ("typescript/.prettierignore", ".prettierignore")),
         "npx prettier --write .     # 포맷\nnpx eslint .               # 린트\nnpx tsc --noEmit           # 타입 검사\n"
         "npm test                   # 테스트",
         ".next/\n*.tsbuildinfo\n.turbo/",
+        "package.json",
+        (
+            ("npx", "--no-install", "prettier", "--check", "."),
+            ("npx", "--no-install", "eslint", "."),
+            ("npx", "--no-install", "tsc", "--noEmit"),
+            ("npm", "test"),
+        ),
     ),
     "dart": LanguageSetup(
         (("dart/analysis_options.yaml", "analysis_options.yaml"),),
         "dart format .              # 포맷\nflutter analyze            # 린트\nflutter test               # 테스트",
         ".dart_tool/\n.flutter-plugins\n.flutter-plugins-dependencies\n*.iml\n.metadata",
+        "pubspec.yaml",
+        (("dart", "format", "--output=none", "--set-exit-if-changed", "."), ("flutter", "analyze"), ("flutter", "test")),
     ),
     "go": LanguageSetup(
         (("go/.golangci.yml", ".golangci.yml"),),
         "gofmt -w . && goimports -w .   # 포맷\ngolangci-lint run              # 린트\ngo test -race ./...            # 테스트",
         "/bin/\n*.test\ncoverage.out",
+        "go.mod",
+        # -race는 C 컴파일러가 필요해 Windows PC에서 실패할 수 있어 CI에서만 돌림
+        (("go", "vet", "./..."), ("golangci-lint", "run"), ("go", "test", "./...")),
     ),
 }
 
@@ -176,7 +197,8 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 | 확인 | 명령·방법 | 결과 |
 |---|---|---|
 | 저장소 규칙 | `python -I scripts/repo_checks.py` | 미확인 |
-| 훅 | 기본 브랜치에서 `git commit --dry-run --allow-empty -m 확인`이 막히는지 | 미확인 |
+| 훅 (브랜치) | 기본 브랜치에서 `git commit --dry-run --allow-empty -m 확인`이 막히는지 | 미확인 |
+| 훅 (테스트) | 작업 브랜치에서 실패하는 테스트를 잠시 두고 응답을 끝낼 때 막히는지 | 미확인 |
 | 언어 검사·테스트 | AGENTS.md의 명령어 | 미확인 |
 | CI | GitHub Actions | 미확인 |
 
@@ -187,6 +209,11 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 ## 완료 기록
 
 """
+
+
+def agent_checks(setup: LanguageSetup) -> str:
+    commands = ",\n".join(f"    {json.dumps(command, ensure_ascii=False)}" for command in setup.checks)
+    return f'{{\n  "requires": {json.dumps(setup.skeleton_file)},\n  "commands": [\n{commands}\n  ]\n}}\n'
 
 
 def base_files(source: Path, request: ProjectRequest, today: str) -> dict[str, str]:
@@ -209,6 +236,7 @@ def base_files(source: Path, request: ProjectRequest, today: str) -> dict[str, s
     files = {dst: read_template(source, src) for dst, src in copies.items()}
     files[".gitignore"] = f"{read_template(source, 'templates/lint/.gitignore')}\n# {request.language}\n{setup.gitignore}\n"
     files[".env.example"] = "# 필요한 환경 변수를 값 없이 적습니다. 실제 값은 .env(커밋하지 않음)나 CI 비밀값에 둡니다.\n"
+    files[".agent-checks.json"] = agent_checks(setup)
     files["AGENTS.md"] = agents_md(source, request)
     readme = read_template(source, "templates/docs/README.md")
     files["README.md"] = readme.replace("<프로젝트 이름>", request.name).replace(

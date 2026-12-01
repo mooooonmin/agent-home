@@ -27,5 +27,7 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.1
+      - name: 테스트가 있는지 확인 (go test는 테스트가 없어도 통과함)
+        run: go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}' ./... | grep -q .
       - name: 테스트
         run: go test -race ./...

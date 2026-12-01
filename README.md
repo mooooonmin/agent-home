@@ -103,7 +103,7 @@ python -I scripts/new_project.py --name my-app --language python --description "
    ```
 3. 도구가 "확인 필요"로 알려 준 것을 처리합니다. 원래 있던 `CLAUDE.md`에는 맨 위에 `@AGENTS.md` 줄을 넣습니다. 고친 흔적이 있는 예전 규칙 사본(`.claude/rules/basics.md` 등)은 지우지 않고 남겨 두므로, 프로젝트만의 내용을 `AGENTS.md` 위쪽으로 옮긴 뒤 직접 지웁니다.
 4. `AGENTS.md` 위쪽(표시 밖)에 저장소 안내를 채웁니다. 형식은 `templates/AGENTS.project.md`를 봅니다.
-5. 언어에 맞는 `templates/lint/` 설정과 `templates/ci/`의 GitHub Actions를 넣습니다.
+5. 언어에 맞는 `templates/lint/` 설정과 `templates/ci/`의 GitHub Actions를 넣고, 끝내기 전 훅이 돌릴 명령을 `.agent-checks.json`에 적습니다([훅](docs/setup.md#훅)).
 6. Codex를 쓴다면 그 프로젝트에서 훅을 한 번 승인합니다([훅](docs/setup.md#훅)).
 
 이 저장소가 규칙의 **원본**입니다. 규칙을 고칠 땐 여기서 고친 뒤 같은 명령으로 프로젝트에 다시 반영합니다. 반영할 때마다 프로젝트의 `.agent-home-version`에 agent-home 커밋이 적히므로, 그 뒤 바뀐 내용을 [CHANGELOG](CHANGELOG.md)에서 찾을 수 있습니다.

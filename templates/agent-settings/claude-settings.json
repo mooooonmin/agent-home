@@ -43,7 +43,7 @@
               "stop",
               "scripts/repo_checks.py"
             ],
-            "timeout": 120
+            "timeout": 600
           }
         ]
       }

@@ -172,6 +172,117 @@ class RepoHookTest(unittest.TestCase):
             self.assertEqual(run_main(["stop", "missing.py"], {"cwd": str(repo.root)})[0], hooks.EXIT_ALLOW)
 
 
+class ProjectChecksHookTest(unittest.TestCase):
+    """끝내기 전에 .agent-checks.json의 언어 검사·테스트를 돌리는지 확인합니다."""
+
+    def configure(self, repo, *commands, requires="app.toml"):
+        config = {"requires": requires, "commands": [list(command) for command in commands]}
+        (repo.root / hooks.PROJECT_CHECKS_FILE).write_text(json.dumps(config), encoding="utf-8")
+        (repo.root / "app.toml").write_text("", encoding="utf-8")
+
+    def stop(self, repo) -> tuple[int, str]:
+        (repo.root / "check.py").write_text("", encoding="utf-8")  # 통과하는 저장소 검사
+        return run_main(["stop", "check.py"], {"cwd": str(repo.root)})
+
+    def test_테스트가_실패하면_명령과_출력을_보여_주고_막는다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, [sys.executable, "-c", "print('1 failed'); raise SystemExit(1)"])
+            code, message = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertIn("1 failed", message)
+
+    def test_모두_통과하면_막지_않는다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, [sys.executable, "-c", "pass"])
+            self.assertEqual(self.stop(repo), (hooks.EXIT_ALLOW, ""))
+
+    def test_저장소_검사와_언어_검사의_실패를_함께_알린다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, [sys.executable, "-c", "print('lang-failed'); raise SystemExit(1)"])
+            (repo.root / "check.py").write_text("print('repo-failed')\nraise SystemExit(1)\n", encoding="utf-8")
+            code, message = run_main(["stop", "check.py"], {"cwd": str(repo.root)})
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertIn("repo-failed", message)
+            self.assertIn("lang-failed", message)
+
+    def test_뼈대_파일이_아직_없으면_돌리지_않는다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, [sys.executable, "-c", "raise SystemExit(1)"], requires="missing.toml")
+            self.assertEqual(self.stop(repo)[0], hooks.EXIT_ALLOW)
+
+    def test_문서만_바뀌었으면_돌리지_않는다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, [sys.executable, "-c", "raise SystemExit(1)"])
+            (repo.root / "check.py").write_text("", encoding="utf-8")
+            repo.git("add", "-A")
+            repo.git("commit", "-q", "-m", "init")
+            repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            (repo.root / "한글 문서.md").write_text("# 문서\n", encoding="utf-8")
+            self.assertEqual(self.stop(repo)[0], hooks.EXIT_ALLOW)
+
+    def test_커밋했지만_올리지_않은_코드도_돌린다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, [sys.executable, "-c", "raise SystemExit(1)"])
+            (repo.root / "check.py").write_text("", encoding="utf-8")
+            repo.git("add", "-A")
+            repo.git("commit", "-q", "-m", "init")
+            self.assertEqual(self.stop(repo)[0], hooks.EXIT_BLOCK)
+
+    def test_도구가_없으면_통과로_치지_않고_미확인으로_알리게_한다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, ["no-such-tool-for-test"])
+            code, message = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertIn("no-such-tool-for-test", message)
+            self.assertIn("미확인", message)
+
+    def test_제한_시간을_넘으면_끊고_알린다(self):
+        with TempGitRepo() as repo, mock.patch.object(hooks, "PROJECT_CHECKS_TIMEOUT_SECONDS", 1):
+            self.configure(
+                repo, [sys.executable, "-c", "import time; time.sleep(30)"],
+                [sys.executable, "-c", "open('second-ran', 'w').close()"],
+            )
+            code, message = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertEqual(message.count("미확인"), 2)
+            self.assertFalse((repo.root / "second-ran").exists())  # 제한 시간 뒤에는 시작하지 않음
+
+    def test_설정을_읽을_수_없으면_조용히_넘어가지_않는다(self):
+        with TempGitRepo() as repo:
+            for text in ("{", "[]", '{"requires": "a", "commands": "pytest"}', '{"requires": "a", "commands": [[]]}'):
+                with self.subTest(text=text):
+                    (repo.root / hooks.PROJECT_CHECKS_FILE).write_text(text, encoding="utf-8")
+                    code, message = self.stop(repo)
+                    self.assertEqual(code, hooks.EXIT_BLOCK)
+                    self.assertIn(hooks.PROJECT_CHECKS_FILE, message)
+
+    def test_BOM이_붙은_설정도_읽는다(self):
+        with TempGitRepo() as repo:
+            text = '{"requires": "a", "commands": [["x"]]}'
+            (repo.root / hooks.PROJECT_CHECKS_FILE).write_text(text, encoding="utf-8-sig")
+            self.assertEqual(hooks.load_project_checks(repo.root).commands, (("x",),))
+
+    def test_프로젝트_가상환경의_도구를_먼저_쓴다(self):
+        with TempGitRepo() as repo:
+            folder = repo.root / ".venv" / ("Scripts" if os.name == "nt" else "bin")
+            folder.mkdir(parents=True)
+            tool = folder / ("mytool.bat" if os.name == "nt" else "mytool")
+            tool.write_text("@exit 3\n" if os.name == "nt" else "#!/bin/sh\nexit 3\n", encoding="utf-8")
+            tool.chmod(0o755)
+            self.configure(repo, ["mytool"])
+            code, message = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertIn("종료 코드 3", message)
+
+    def test_저장소_안의_래퍼_스크립트를_찾는다(self):
+        with TempGitRepo() as repo:
+            wrapper = repo.root / ("gradlew.bat" if os.name == "nt" else "gradlew")
+            wrapper.write_text("@exit 4\n" if os.name == "nt" else "#!/bin/sh\nexit 4\n", encoding="utf-8")
+            wrapper.chmod(0o755)
+            self.configure(repo, ["./gradlew", "build"])
+            self.assertIn("종료 코드 4", self.stop(repo)[1])
+
+
 class CommitTitleHookTest(unittest.TestCase):
     """같은 폴더의 repo_checks.py로 커밋 제목을 검사합니다."""
 

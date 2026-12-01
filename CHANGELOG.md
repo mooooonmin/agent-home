@@ -11,8 +11,15 @@ agent-home(예전 이름 claude-home)의 주요 변경 사항을 기록합니다
 - `test_new_project.py`: 새 프로젝트 `AGENTS.md`가 180줄을 넘으면 실패 (저장소 안내를 채울 여유 20줄)
 - `archive-issue` 스킬: 대화에서 해결한 문제를 Issue_archive에 메모 이슈로 기록. 중복 확인, 공개 전 비밀값·업무 정보 점검, 확인받은 뒤 등록 (사용자 설정에만 설치)
 
+- 끝내기 전 훅: 저장소 루트의 `.agent-checks.json`에 적힌 포맷·린트·테스트도 돌려, 실패하면 끝내지 못하게 함. 새 프로젝트에는 언어별 파일이 들어감 ([ADR 0008](docs/adr/0008-run-project-tests-in-stop-hook.md))
+- `repo_checks.py`: `README.md`, `AGENTS.md`, 진행 중인 계획에 채우지 않은 템플릿 자리표시가 남으면 실패
+- `new-project` 스킬: 새 저장소의 기본 브랜치 보호(필수 검사에 언어 작업 포함)와 끝내기 전 훅이 테스트 실패를 막는지 확인하는 단계
+- 새 TypeScript 프로젝트에 `.prettierignore` 추가
+
 ### 변경
 
+- 새 프로젝트의 훅 설정에서 Stop 제한 시간을 120초에서 600초로 늘림. 이미 만든 설정은 바뀌지 않으므로 `.agent-checks.json`을 더할 때 직접 올림
+- 언어별 CI: 프로젝트 테스트가 하나도 없으면 실패 (python `pytest tests`, typescript `npm test`, go·java는 테스트 파일 확인)
 - 저장소 이름을 claude-home에서 agent-home으로 바꿈. 공통 규칙 표시는 `agent-home:common-rules`, 버전 파일은 `.agent-home-version`, 사용자 규칙 파일은 `~/.claude/rules/agent-home.md` ([ADR 0007](docs/adr/0007-rename-to-agent-home.md))
 - `sync_rules.py`: 예전 표시(`claude-home:common-rules`)를 새 표시로 바꾸고, 예전 이름의 버전 파일·사용자 규칙 파일은 스크립트가 쓴 모양 그대로일 때만 지움
 - 공통 규칙: 클라우드 세션에만 적혀 있던 "PR은 내가 직접 확인하고 병합"을 모든 세션으로 넓혀, 모든 변경을 PR로 남기게 함
@@ -23,6 +30,9 @@ agent-home(예전 이름 claude-home)의 주요 변경 사항을 기록합니다
 
 ### 수정
 
+- 새 Python·TypeScript 프로젝트의 첫 CI가 복사된 검사 도구와 문서 때문에 실패하던 문제(ruff 154건, prettier 9개 파일). 복사된 파일을 포매터·린터에서 뺌
+- `ruff.toml`: 공통 규칙이 정한 한국어 테스트 이름이 N802로 실패하던 문제
+- `check_doc_links.py`: 아직 `git add` 하지 않은 새 문서를 검사하지 않던 문제
 - 끝내기 전 훅: Windows에서 검사 스크립트가 cp949로 출력하면 읽다가 오류가 나 실패 이유가 `None`으로 보이던 문제. 검사를 `-X utf8`로 돌림
 - `test_agent_hooks.py`: 경로 구분자를 `/`로 가정해 Windows에서 실패하던 테스트 2개
 - CI에 Windows 작업을 더해 검사·동기화 도구 테스트를 Windows에서도 돌림

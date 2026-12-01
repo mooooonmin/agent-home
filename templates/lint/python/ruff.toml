@@ -1,6 +1,14 @@
 # 프로젝트 루트에 ruff.toml로 복사합니다(또는 pyproject.toml의 [tool.ruff]로 옮깁니다).
 line-length = 100
 target-version = "py311"
+# agent-home에서 복사한 검사 도구. 자체 테스트가 있고, 프로젝트에서 고치면 원본과 달라져 뺍니다.
+extend-exclude = [
+  "scripts/repo_checks.py",
+  "scripts/check_doc_links.py",
+  "scripts/test_checks.py",
+  "scripts/agent_hooks.py",
+  "scripts/test_agent_hooks.py",
+]
 
 [lint]
 select = [
@@ -17,6 +25,7 @@ select = [
 
 [lint.per-file-ignores]
 "*.ipynb" = ["E402"]   # 노트북 셀 중간 import 허용
+"**/test_*.py" = ["N802"]   # 한국어 테스트 이름 허용 (ruff는 한글을 소문자로 보지 않음)
 
 [format]
 quote-style = "double"
