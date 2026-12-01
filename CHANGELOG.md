@@ -10,7 +10,6 @@ agent-home(예전 이름 claude-home)의 주요 변경 사항을 기록합니다
 - 셸 명령 전 훅: 명령에 적힌 커밋 제목(`git commit -m "..."`)과 `git push`로 올릴 커밋의 제목을 검사
 - `test_new_project.py`: 새 프로젝트 `AGENTS.md`가 180줄을 넘으면 실패 (저장소 안내를 채울 여유 20줄)
 - `archive-issue` 스킬: 대화에서 해결한 문제를 Issue_archive에 메모 이슈로 기록. 중복 확인, 공개 전 비밀값·업무 정보 점검, 확인받은 뒤 등록 (사용자 설정에만 설치)
-
 - 끝내기 전 훅: 저장소 루트의 `.agent-checks.json`에 적힌 포맷·린트·테스트도 돌려, 실패하면 끝내지 못하게 함. 새 프로젝트에는 언어별 파일이 들어감 ([ADR 0008](docs/adr/0008-run-project-tests-in-stop-hook.md))
 - `repo_checks.py`: `README.md`, `AGENTS.md`, 진행 중인 계획에 채우지 않은 템플릿 자리표시가 남으면 실패
 - `new-project` 스킬: 새 저장소의 기본 브랜치 보호(필수 검사에 언어 작업 포함)와 끝내기 전 훅이 테스트 실패를 막는지 확인하는 단계
@@ -18,6 +17,7 @@ agent-home(예전 이름 claude-home)의 주요 변경 사항을 기록합니다
 
 ### 변경
 
+- 공통 규칙과 초기 설정 문서: 훅이 저장소마다 있어야 하고 `--user`로는 들어가지 않는다는 것, 훅이 없는 저장소에서 에이전트가 직접 확인할 것을 명시
 - 새 프로젝트의 훅 설정에서 Stop 제한 시간을 120초에서 600초로 늘림. 이미 만든 설정은 바뀌지 않으므로 `.agent-checks.json`을 더할 때 직접 올림
 - 언어별 CI: 프로젝트 테스트가 하나도 없으면 실패 (python `pytest tests`, typescript `npm test`, go·java는 테스트 파일 확인)
 - 저장소 이름을 claude-home에서 agent-home으로 바꿈. 공통 규칙 표시는 `agent-home:common-rules`, 버전 파일은 `.agent-home-version`, 사용자 규칙 파일은 `~/.claude/rules/agent-home.md` ([ADR 0007](docs/adr/0007-rename-to-agent-home.md))

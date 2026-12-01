@@ -61,6 +61,7 @@ python -I C:/00.PROJECT/agent-home/scripts/sync_rules.py --user --apply
 | `.claude/rules/`의 `code.md`, `writing-docs.md`, `lang/`, `translation.md` | `~/.claude/rules/` | Claude Code는 해당 파일을 다룰 때 자동으로, Codex는 공통 규칙의 표를 보고 읽음 |
 | `.agents/skills/` | `~/.agents/skills/`, `~/.claude/skills/` | 어느 프로젝트에서나 `new-project`, `update-docs` 등을 쓸 수 있음 |
 
+- **훅은 들어가지 않습니다.** `--user`는 규칙과 스킬만 넣으므로, 기본 브랜치 보호와 끝내기 전 검사·테스트는 [프로젝트마다 훅을 넣어야](#프로젝트마다-필요한-파일) 돕니다.
 - 같은 이름의 파일은 덮어씁니다. 예전 방식의 사본(`~/.claude/rules/basics.md` 등 4개, `~/.claude/commands/`의 같은 이름 명령)은 agent-home에 있던 내용 그대로일 때만 지웁니다. 고쳤거나 이름만 같은 내 파일은 남기고 "확인 필요"로 알려 줍니다. 그 밖의 파일은 건드리지 않습니다.
 - 회사 업무 저장소가 있으면 그 이름 규칙(예: `<회사>-*`)을 `~/.claude/CLAUDE.md`와 `~/.codex/AGENTS.md`의 표시 밖에 직접 적습니다. 공통 규칙은 "업무 저장소"라고만 적고 실제 이름은 공개 저장소에 두지 않으므로, 에이전트는 이 개인 설정을 보고 업무 저장소를 구분합니다. 동기화는 두 곳을 건드리지 않습니다.
 - `CLAUDE_CONFIG_DIR`, `CODEX_HOME` 환경 변수를 쓰고 있으면 그 폴더에 넣습니다.
@@ -157,7 +158,7 @@ https://claude.ai/code?repositories=mooooonmin/agent-home&prompt=/research%20조
 
 ## 훅
 
-글로 된 규칙 중 꼭 지켜야 할 것을 Claude Code와 Codex가 같은 스크립트(`templates/ci/agent_hooks.py`, 프로젝트에서는 `scripts/agent_hooks.py`)로 강제합니다.
+글로 된 규칙 중 꼭 지켜야 할 것을 Claude Code와 Codex가 같은 스크립트(`templates/ci/agent_hooks.py`, 프로젝트에서는 `scripts/agent_hooks.py`)로 강제합니다. 훅은 사용자 설정이 아니라 **저장소마다** 있어야 하고, 없는 저장소에서는 아무것도 막지 않습니다([프로젝트마다 필요한 파일](#프로젝트마다-필요한-파일)).
 
 | 훅 | 언제 | 하는 일 |
 |---|---|---|
@@ -168,6 +169,18 @@ https://claude.ai/code?repositories=mooooonmin/agent-home&prompt=/research%20조
 |---|---|---|
 | Claude Code | `.claude/settings.json`의 `hooks` | 없음. 저장소를 열면 적용됨 |
 | Codex | `.codex/hooks.json`. Codex는 프로젝트 경로를 알려 주지 않아, 명령이 git으로 저장소 루트를 찾아 스크립트를 실행함(하위 폴더에서 시작해도 동작) | 저장소마다 Codex에서 `/hooks`를 열어 두 훅을 승인. Codex는 승인하지 않았거나 내용이 바뀐 저장소 훅을 실행하지 않음(Codex 소스 `codex-rs/hooks/src/engine/discovery.rs` 기준, 화면 흐름은 미확인) |
+
+### 프로젝트마다 필요한 파일
+
+| 파일 | 하는 일 | 새 프로젝트 (`new_project.py`) | 기존 프로젝트 (`sync_rules.py --target`) | 없으면 |
+|---|---|---|---|---|
+| `.claude/settings.json`의 `hooks` | Claude Code가 훅을 부름 | 넣음 | 파일이 없을 때만 넣음. 있는데 훅이 빠졌으면 "확인 필요"로 알리므로 `hooks` 부분을 직접 합침 | Claude Code에서 훅이 돌지 않음 |
+| `.codex/hooks.json` | Codex가 훅을 부름 | 넣음 | 위와 같음 | Codex에서 훅이 돌지 않음 |
+| `scripts/agent_hooks.py` | 훅 본체 | 넣음 | 넣음 | Claude Code는 셸 명령이 모두 막히고, Codex는 훅을 건너뜀 |
+| `scripts/repo_checks.py`, `scripts/check_doc_links.py` | 저장소 검사, 커밋 제목 검사 | 넣음 | 넣음 | 끝내기 전 검사가 모두(언어 검사·테스트 포함) 돌지 않음 (`check_doc_links.py`만 없으면 문서 링크 검사만 빠짐) |
+| `.agent-checks.json` | 끝내기 전에 돌릴 포맷·린트·테스트 | 언어에 맞게 넣음 | **넣지 않음.** 프로젝트에 맞게 직접 만듦 | 저장소 검사만 돌고 **테스트는 돌지 않음** |
+
+### 끝내기 전 언어 검사 설정
 
 끝내기 전에 돌릴 언어 검사는 저장소 루트의 `.agent-checks.json`에 적습니다. 새 프로젝트에는 언어에 맞는 파일이 들어 있고, 프로젝트가 직접 고칩니다(`sync_rules.py`는 건드리지 않음).
 
@@ -186,6 +199,8 @@ https://claude.ai/code?repositories=mooooonmin/agent-home&prompt=/research%20조
 - 문서(`*.md`)만 바뀌었으면 돌리지 않습니다.
 - 도구가 없거나 모두 합쳐 480초를 넘기면 통과로 치지 않고 "미확인"으로 보고하게 합니다. 오래 걸리는 테스트는 CI에 맡기고 여기서는 뺍니다.
 - 예전에 훅을 넣은 프로젝트에 이 파일을 더할 때는 훅 설정 두 곳의 Stop `timeout`을 120에서 600으로 올립니다. 훅이 먼저 끊기면 막지 못합니다.
+
+### 훅을 쓸 때 주의할 점
 
 - 두 훅 모두 `python`을 부릅니다. Windows에서는 `python`이 PATH에 있어야 합니다.
 - Claude Code 설정에서 훅 스크립트 파일이 없으면 `python`이 종료 코드 2로 끝나고, Claude Code는 이것을 "막음"으로 처리해 셸 명령이 모두 막힙니다(Codex 설정은 종료 코드 1이라 훅만 건너뜀). `repo_checks.py`가 설정이 가리키는 스크립트가 있는지 검사합니다.
@@ -260,6 +275,7 @@ agent-home이 규칙의 원본입니다. 규칙은 항상 여기서 고치고 �
 | 저장소 검사가 `.gitattributes`의 중괄호 패턴(`*.{bat,cmd,ps1}`)을 알림 | 예전 템플릿의 오류. git은 중괄호를 펼치지 않아 그 줄이 아무 파일에도 적용되지 않았음 | agent-home의 `templates/lint/.gitattributes`로 바꾸고 따로 커밋 (저장된 내용은 바뀌지 않음) |
 | 저장소 검사가 커밋 제목을 알림 | 제목이 `type(scope): 설명` 형식이 아니거나 설명이 "수정"뿐임 ([커밋 규칙](../AGENTS.md#커밋)) | 올리기 전이면 `git commit --amend`로 고침. 이미 PR에 올렸으면 그 작업 브랜치에서 `git rebase -i <기준 브랜치>`로 제목을 고친 뒤 `git push --force-with-lease` |
 | 저장소 검사가 채우지 않은 자리표시를 알림 | 새 프로젝트의 `<설치>` 같은 칸을 아직 채우지 않음 | 실제 내용으로 채우거나, 필요 없으면 그 줄을 지움 |
+| 훅이 커밋을 막지 않거나 끝내기 전에 테스트를 돌리지 않음 | 그 저장소에 훅 설정이나 `.agent-checks.json`이 없음. `--user`는 훅을 넣지 않음 | [프로젝트마다 필요한 파일](#프로젝트마다-필요한-파일)을 확인해 넣음 |
 | 끝낼 때마다 "찾지 못해 돌리지 못했습니다"로 막힘 | `.agent-checks.json`에 적힌 도구가 PATH나 `.venv`에 없음 | 도구를 설치하거나, 쓰지 않는 도구면 그 줄을 지움 |
 | Codex에서 훅이 돌지 않음 | 저장소 훅을 아직 승인하지 않았거나 훅 내용이 바뀜 | Codex에서 `/hooks`로 승인 |
 | 규칙을 고쳤는데 로컬에 반영 안 됨 | 동기화를 안 함 | `git pull` 후 `sync_rules.py --user --apply` 다시 실행 |
