@@ -145,6 +145,7 @@ Codex는 이 파일을 직접 읽고, Claude Code는 `CLAUDE.md`의 `@AGENTS.md`
 
 - CI에서 깨진 내부 링크·이미지·앵커를 막습니다(`repo_checks.py`에 포함). 템플릿: agent-home의 `templates/ci/`
 - 훅(`scripts/agent_hooks.py`)이 기본 브랜치에 바로 커밋·푸시하는 명령을 막고, 끝내기 전에 저장소 검사와 `.agent-checks.json`의 포맷·린트·테스트를 돌립니다. 훅이 막으면 우회하지 말고 이유를 따르거나 사용자에게 알립니다.
+- 훅은 **저장소마다** 있어야 하며 사용자 설정으로 따라오지 않습니다. 훅 설정(`.claude/settings.json`, `.codex/hooks.json`)이 없는 저장소에서는 커밋할 브랜치를 직접 확인하고 끝내기 전에 저장소 안내의 검사·테스트를 직접 돌립니다. `.agent-checks.json`이 없으면 훅은 저장소 검사만 하므로 테스트는 직접 돌립니다.
 - 문서가 코드와 어긋났는지는 `update-docs` 스킬로 점검합니다.
 
 ## 커밋과 PR 규칙
