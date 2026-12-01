@@ -30,4 +30,4 @@ jobs:
       - name: 타입 검사
         run: npx tsc --noEmit
       - name: 테스트
-        run: npm test --if-present
+        run: npm test

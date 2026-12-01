@@ -89,6 +89,16 @@ class DocLinksTest(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("UTF-8", errors[0])
 
+    def test_아직_git에_추가하지_않은_새_문서도_검사하고_지운_문서는_건너뛴다(self):
+        with GitRepo() as repo:
+            repo.write("old.md", "# 지울 문서\n")
+            repo.git("add", "old.md")
+            (repo.root / "old.md").unlink()
+            repo.write("new.md", "[x](nope.md)\n")
+            errors = self.errors(repo)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("new.md", errors[0])
+
     def test_코드_블록과_외부_링크는_건너뛴다(self):
         with TempRepo() as repo:
             repo.write("a.md", "`[x](nope.md)`\n```\n[y](nope2.md)\n```\n[z](https://example.com/none)\n")
@@ -217,6 +227,21 @@ class RepoChecksTest(unittest.TestCase):
             errors = repo_checks.check_git_brace_patterns(repo.root, [".gitattributes", "sub/.gitignore"])
             self.assertEqual(len(errors), 2)
             self.assertTrue(errors[0].startswith(".gitattributes:3:"))
+
+    def test_채우지_않은_템플릿_자리표시를_찾는다(self):
+        with TempRepo() as repo:
+            repo.write("AGENTS.md", "# 앱\n\n```bash\n<설치>\n```\n")
+            repo.write("docs/exec-plans/active/0001-initial-setup.md", "- 안 하는 것: <이번에 하지 않을 것>\n")
+            files = ["AGENTS.md", "docs/exec-plans/active/0001-initial-setup.md"]
+            errors = repo_checks.check_placeholders(repo.root, files)
+            self.assertEqual(len(errors), 2)
+            self.assertIn("AGENTS.md:4", errors[0])
+
+    def test_템플릿에_없는_꺾쇠와_템플릿_파일은_자리표시로_보지_않는다(self):
+        with TempRepo() as repo:
+            repo.write("README.md", "```bash\ntodo add <할 일>\n```\n")
+            repo.write("docs/adr/template.md", "# NNNN. <결정 제목>\n\n<설치>\n")
+            self.assertEqual(repo_checks.check_placeholders(repo.root, ["README.md", "docs/adr/template.md"]), [])
 
     def test_깨끗한_저장소는_통과한다(self):
         with TempRepo() as repo:

@@ -30,9 +30,11 @@ EXTERNAL = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 def list_markdown(root, excludes):
     try:
         out = subprocess.run(
-            ["git", "ls-files", "-z", "--", "*.md"], cwd=root, capture_output=True, check=True
+            # 아직 git add 하지 않은 새 문서도 봅니다(끝내기 전 훅이 놓치지 않게). ignored 문서는 뺍니다.
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md"],
+            cwd=root, capture_output=True, check=True,
         ).stdout.decode("utf-8")
-        files = [f for f in out.split("\0") if f]
+        files = sorted({f for f in out.split("\0") if f and os.path.isfile(os.path.join(root, f))})
     except (OSError, subprocess.CalledProcessError):
         files = []
         for d, dirs, names in os.walk(root):

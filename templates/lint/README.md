@@ -11,7 +11,7 @@
 | [java/ArchitectureTest.java](java/ArchitectureTest.java) | Java 계층 방향 검사 (ArchUnit) | `src/test/java/<패키지>/` |
 | [python/ruff.toml](python/ruff.toml) | Python | 프로젝트 루트 |
 | [python/importlinter.toml](python/importlinter.toml) | Python 계층 방향 검사 (import-linter) | `pyproject.toml`에 붙여 넣기 |
-| [typescript/eslint.config.js](typescript/eslint.config.js), [.prettierrc.json](typescript/.prettierrc.json) | JS/TS | 프로젝트 루트 |
+| [typescript/eslint.config.js](typescript/eslint.config.js), [.prettierrc.json](typescript/.prettierrc.json), [.prettierignore](typescript/.prettierignore) | JS/TS | 프로젝트 루트 |
 | [typescript/tsconfig.strict.json](typescript/tsconfig.strict.json) | TS | `tsconfig.json`에 합치기 |
 | [dart/analysis_options.yaml](dart/analysis_options.yaml) | Dart/Flutter | 프로젝트 루트 |
 | [go/.golangci.yml](go/.golangci.yml) | Go | 프로젝트 루트 |

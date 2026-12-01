@@ -157,17 +157,35 @@ https://claude.ai/code?repositories=mooooonmin/agent-home&prompt=/research%20조
 
 ## 훅
 
-글로 된 규칙 중 꼭 지켜야 할 두 가지를 Claude Code와 Codex가 같은 스크립트(`templates/ci/agent_hooks.py`, 프로젝트에서는 `scripts/agent_hooks.py`)로 강제합니다.
+글로 된 규칙 중 꼭 지켜야 할 것을 Claude Code와 Codex가 같은 스크립트(`templates/ci/agent_hooks.py`, 프로젝트에서는 `scripts/agent_hooks.py`)로 강제합니다.
 
 | 훅 | 언제 | 하는 일 |
 |---|---|---|
 | `pre-bash` | 셸 명령을 실행하기 전 | `main`·`master`에 바로 커밋하거나 그쪽으로 푸시하는 명령을 막고 이유를 알려 줌. 앞선 `cd`, `git -C`, `sh -c`, `$(...)`를 따라가고 heredoc 본문(커밋 메시지)은 건너뜀. 커밋이 없는 새 저장소의 첫 커밋과, 원격 브랜치를 하나도 모르는 새 저장소의 첫 푸시(`new-project`의 첫 업로드)는 허용. 커밋 제목도 검사: `git commit -m "제목"`처럼 명령에 적힌 제목은 커밋 전에, 푸시 전에는 아직 올리지 않은 커밋의 제목 |
-| `stop` | 응답을 끝내기 전 | 커밋하지 않은 변경이나 어느 원격에도 올리지 않은 커밋이 있으면 저장소 검사(`repo_checks.py`)를 돌리고, 실패하면 끝내지 않고 고치게 함. 한 번 막은 뒤에는 다시 막지 않음 |
+| `stop` | 응답을 끝내기 전 | 커밋하지 않은 변경이나 어느 원격에도 올리지 않은 커밋이 있으면 저장소 검사(`repo_checks.py`)와 `.agent-checks.json`의 포맷·린트·테스트를 돌리고, 실패하면 끝내지 않고 고치게 함. 한 번 막은 뒤에는 다시 막지 않음 |
 
 | 도구 | 설정 파일 | 처음 할 일 |
 |---|---|---|
 | Claude Code | `.claude/settings.json`의 `hooks` | 없음. 저장소를 열면 적용됨 |
 | Codex | `.codex/hooks.json`. Codex는 프로젝트 경로를 알려 주지 않아, 명령이 git으로 저장소 루트를 찾아 스크립트를 실행함(하위 폴더에서 시작해도 동작) | 저장소마다 Codex에서 `/hooks`를 열어 두 훅을 승인. Codex는 승인하지 않았거나 내용이 바뀐 저장소 훅을 실행하지 않음(Codex 소스 `codex-rs/hooks/src/engine/discovery.rs` 기준, 화면 흐름은 미확인) |
+
+끝내기 전에 돌릴 언어 검사는 저장소 루트의 `.agent-checks.json`에 적습니다. 새 프로젝트에는 언어에 맞는 파일이 들어 있고, 프로젝트가 직접 고칩니다(`sync_rules.py`는 건드리지 않음).
+
+```json
+{
+  "requires": "pyproject.toml",
+  "commands": [
+    ["ruff", "check", "."],
+    ["python", "-m", "pytest", "-q", "tests"]
+  ]
+}
+```
+
+- `requires`: 이 파일이 생기기 전(언어 뼈대를 만들기 전)에는 돌리지 않습니다.
+- `commands`: 셸을 거치지 않고 차례로 실행할 명령. 파일을 고치지 않는 검사만 적습니다. `.venv`의 도구를 먼저 찾고, `./gradlew`는 Windows에서 `gradlew.bat`을 찾습니다. `uv`를 쓰면 `["uv", "run", "pytest", "tests"]`처럼 바꿉니다.
+- 문서(`*.md`)만 바뀌었으면 돌리지 않습니다.
+- 도구가 없거나 모두 합쳐 480초를 넘기면 통과로 치지 않고 "미확인"으로 보고하게 합니다. 오래 걸리는 테스트는 CI에 맡기고 여기서는 뺍니다.
+- 예전에 훅을 넣은 프로젝트에 이 파일을 더할 때는 훅 설정 두 곳의 Stop `timeout`을 120에서 600으로 올립니다. 훅이 먼저 끊기면 막지 못합니다.
 
 - 두 훅 모두 `python`을 부릅니다. Windows에서는 `python`이 PATH에 있어야 합니다.
 - Claude Code 설정에서 훅 스크립트 파일이 없으면 `python`이 종료 코드 2로 끝나고, Claude Code는 이것을 "막음"으로 처리해 셸 명령이 모두 막힙니다(Codex 설정은 종료 코드 1이라 훅만 건너뜀). `repo_checks.py`가 설정이 가리키는 스크립트가 있는지 검사합니다.
@@ -192,7 +210,7 @@ GitHub가 서버에서 기본 브랜치를 보호하게 합니다. 훅과 달리
    | Restrict deletions | 켬 | 기본 브랜치 삭제 방지 |
    | Block force pushes | 켬 | 기록 덮어쓰기 방지 |
    | Require a pull request before merging | 켬, Required approvals는 `0` | 혼자 쓰는 저장소에서는 내 PR을 내가 승인할 수 없음 |
-   | Require status checks to pass | 켬, `repository` 검사 추가 | CI(`.github/workflows/checks.yml`의 `repository` 작업)가 통과해야 병합. 목록에 없으면 그 저장소에서 CI가 한 번 돈 뒤 다시 찾음 |
+   | Require status checks to pass | 켬, `repository` 검사 추가 | CI(`.github/workflows/checks.yml`의 `repository` 작업)가 통과해야 병합. 목록에 없으면 그 저장소에서 CI가 한 번 돈 뒤 다시 찾음. 새 프로젝트는 언어 워크플로의 작업(java `build`, typescript `check`, python·dart·go `test`)도 추가해야 테스트가 실패한 PR이 병합되지 않음 |
 
 3. 확인: 기본 브랜치로 직접 푸시하면 GitHub가 거절하고, PR 화면에는 CI 검사를 기다린다고 표시됩니다.
 
@@ -241,6 +259,8 @@ agent-home이 규칙의 원본입니다. 규칙은 항상 여기서 고치고 �
 | Claude Code가 모든 셸 명령을 못 함 (`can't open file … agent_hooks.py`) | 훅 설정은 있는데 훅 스크립트가 없음 | agent-home에서 `sync_rules.py --target <프로젝트> --apply`로 넣거나, 훅 설정을 지움 |
 | 저장소 검사가 `.gitattributes`의 중괄호 패턴(`*.{bat,cmd,ps1}`)을 알림 | 예전 템플릿의 오류. git은 중괄호를 펼치지 않아 그 줄이 아무 파일에도 적용되지 않았음 | agent-home의 `templates/lint/.gitattributes`로 바꾸고 따로 커밋 (저장된 내용은 바뀌지 않음) |
 | 저장소 검사가 커밋 제목을 알림 | 제목이 `type(scope): 설명` 형식이 아니거나 설명이 "수정"뿐임 ([커밋 규칙](../AGENTS.md#커밋)) | 올리기 전이면 `git commit --amend`로 고침. 이미 PR에 올렸으면 그 작업 브랜치에서 `git rebase -i <기준 브랜치>`로 제목을 고친 뒤 `git push --force-with-lease` |
+| 저장소 검사가 채우지 않은 자리표시를 알림 | 새 프로젝트의 `<설치>` 같은 칸을 아직 채우지 않음 | 실제 내용으로 채우거나, 필요 없으면 그 줄을 지움 |
+| 끝낼 때마다 "찾지 못해 돌리지 못했습니다"로 막힘 | `.agent-checks.json`에 적힌 도구가 PATH나 `.venv`에 없음 | 도구를 설치하거나, 쓰지 않는 도구면 그 줄을 지움 |
 | Codex에서 훅이 돌지 않음 | 저장소 훅을 아직 승인하지 않았거나 훅 내용이 바뀜 | Codex에서 `/hooks`로 승인 |
 | 규칙을 고쳤는데 로컬에 반영 안 됨 | 동기화를 안 함 | `git pull` 후 `sync_rules.py --user --apply` 다시 실행 |
 | 스킬 사본이 원본과 다르다는 검사 오류 | `.agents/skills/`만 고치고 `.claude/skills/`에 복사하지 않음 | agent-home에서는 `sync_rules.py --mirror --apply`, 프로젝트에서는 원본 파일을 그대로 복사 |

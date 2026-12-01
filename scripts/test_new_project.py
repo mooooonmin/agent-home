@@ -4,12 +4,14 @@
 실행:  python -I -m unittest discover -s scripts -p "test_*.py"
 """
 import contextlib
+import dataclasses
 import importlib.util
 import io
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -31,6 +33,18 @@ def request_for(parent: Path, language: str, translation: bool = False) -> "new_
 
 def run_in(project: Path, *args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-I", *args], cwd=project, capture_output=True, text=True, encoding="utf-8")
+
+
+def load_from(project: Path, name: str):
+    spec = importlib.util.spec_from_file_location(f"project_{name}", project / "scripts" / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclass가 모듈을 찾을 수 있게 등록
+    spec.loader.exec_module(module)
+    return module
+
+
+def project_errors(project: Path) -> list[str]:
+    return load_from(project, "repo_checks").run_all(project, [])
 
 
 class NewProjectTest(unittest.TestCase):
@@ -57,9 +71,9 @@ class NewProjectTest(unittest.TestCase):
                     request = request_for(parent, language, translation)
                     plan = new_project.create(SOURCE, request, TODAY)
                     self.assertEqual(plan.warnings, [])
-                    subprocess.run(["git", "add", "-A"], cwd=request.target, check=True)  # 문서 링크 검사는 추적 파일만 봄
-                    result = run_in(request.target, "scripts/repo_checks.py")
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    # 갓 만든 프로젝트에 남는 문제는 채워야 할 자리표시뿐이어야 합니다.
+                    problems = [e for e in project_errors(request.target) if "자리표시" not in e]
+                    self.assertEqual(problems, [])
                     lines = (request.target / "AGENTS.md").read_text(encoding="utf-8").count("\n")
                     self.assertLessEqual(lines, MAX_GENERATED_AGENTS_LINES)
 
@@ -69,10 +83,38 @@ class NewProjectTest(unittest.TestCase):
         agents = (request.target / "AGENTS.md").read_text(encoding="utf-8")
         line = next(line for line in agents.splitlines() if "type은 `" in line)
         listed = re.findall(r"`([a-z]+)`", line.split("type은", 1)[1].split("이고", 1)[0])
-        spec = importlib.util.spec_from_file_location("project_repo_checks", request.target / "scripts/repo_checks.py")
-        checks = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(checks)
-        self.assertEqual(tuple(listed), checks.COMMIT_TYPES)
+        self.assertEqual(tuple(listed), load_from(request.target, "repo_checks").COMMIT_TYPES)
+
+    def test_채워야_할_자리표시를_검사가_하나도_놓치지_않는다(self):
+        for translation in (False, True):
+            request = request_for(self.parent / str(translation), "python", translation)
+            request = dataclasses.replace(request, description=new_project.DESCRIPTION_PLACEHOLDER)
+            new_project.create(SOURCE, request, TODAY)
+            checks = load_from(request.target, "repo_checks")
+            expected = set()
+            for rel in ("AGENTS.md", "README.md", "docs/exec-plans/active/0001-initial-setup.md"):
+                text = (request.target / rel).read_text(encoding="utf-8").split(new_project.sync_rules.BLOCK_START)[0]
+                expected |= set(re.findall(r"<[^<>\n]*[가-힣][^<>\n]*>", text))
+            self.assertTrue(expected)
+            self.assertLessEqual(expected, set(checks.TEMPLATE_PLACEHOLDERS))
+
+    def test_모든_언어에_끝내기_전_검사가_들어가고_훅이_읽을_수_있다(self):
+        for language in sorted(new_project.LANGUAGE_SETUPS):
+            with self.subTest(language=language):
+                parent = self.parent / language
+                parent.mkdir()
+                request = request_for(parent, language)
+                new_project.create(SOURCE, request, TODAY)
+                checks = load_from(request.target, "agent_hooks").load_project_checks(request.target)
+                self.assertTrue(checks.commands)
+
+    def test_복사한_검사_도구와_문서를_프로젝트_포매터와_린터에서_뺀다(self):
+        ruff = tomllib.loads((SOURCE / "templates/lint/python/ruff.toml").read_text(encoding="utf-8"))
+        synced = {f"scripts/{name}" for name in new_project.sync_rules.CHECK_SCRIPTS}
+        self.assertEqual(synced, set(ruff["extend-exclude"]))
+        ignored = (SOURCE / "templates/lint/typescript/.prettierignore").read_text(encoding="utf-8").split()
+        for pattern in ("*.md", ".claude/", ".agents/", ".codex/", ".github/"):
+            self.assertIn(pattern, ignored)
 
     def test_만든_프로젝트의_검사_도구와_훅_테스트가_통과한다(self):
         request = request_for(self.parent, "typescript")

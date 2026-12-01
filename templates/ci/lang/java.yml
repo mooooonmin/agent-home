@@ -24,6 +24,8 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: gradle
+      - name: 테스트가 있는지 확인 (Gradle은 테스트가 없어도 통과함)
+        run: find . -path '*/src/test/*' \( -name '*.java' -o -name '*.kt' -o -name '*.groovy' \) | grep -q .
       - name: 빌드·테스트·포맷 검사
         run: |
           chmod +x gradlew

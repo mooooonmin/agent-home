@@ -1,0 +1,13 @@
+# 문서는 저장소 검사(scripts/repo_checks.py)가 보고, 아래 폴더는 agent-home에서 복사한 파일이라 뺍니다.
+*.md
+.claude/
+.agents/
+.codex/
+.github/
+.agent-checks.json
+
+# 생성물
+dist/
+build/
+coverage/
+package-lock.json
