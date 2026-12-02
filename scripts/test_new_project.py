@@ -153,7 +153,9 @@ class NewProjectTest(unittest.TestCase):
         text = (request.target / "docs/exec-plans/README.md").read_text(encoding="utf-8")
         self.assertIn(f"| [초기 구축](active/0001-initial-setup.md) | 뼈대, 검사, 문서를 갖춘 첫 동작 버전 | {TODAY} |", text)
         self.assertNotIn("<제목>", text)
-        self.assertTrue((request.target / "docs/exec-plans/active/0001-initial-setup.md").is_file())
+        plan = (request.target / "docs/exec-plans/active/0001-initial-setup.md").read_text(encoding="utf-8")
+        stages = re.findall(r"^- \[ \] \d+\. \*\*(.+?)\*\*", plan, re.MULTILINE)
+        self.assertEqual(stages, ["분석", "설계", "구현", "테스트", "운영 및 유지보수", "산출물 관리"])
         for rel in ("docs/adr", "docs/exec-plans/plan-template.md", "docs/exec-plans/completed",
                     "docs/exec-plans/tech-debt-tracker.md"):
             self.assertFalse((request.target / rel).exists(), rel)
