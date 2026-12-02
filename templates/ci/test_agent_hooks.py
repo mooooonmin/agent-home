@@ -186,6 +186,23 @@ class ProjectChecksHookTest(unittest.TestCase):
         (repo.root / "check.py").write_text("", encoding="utf-8")  # 통과하는 저장소 검사
         return run_main(["stop", "check.py"], {"cwd": str(repo.root)})
 
+    def test_로컬_작업_브랜치는_기준_커밋을_제외하고_미커밋과_커밋_변경을_모은다(self):
+        with TempGitRepo() as repo:
+            repo.commit("setup.py")
+            repo.git("tag", "main")
+            self.assertEqual(hooks.changed_files(repo.root), {"setup.py"})
+            repo.git("switch", "-qc", "feature")
+            repo.commit("view.html")
+            (repo.root / "api.py").touch()
+            self.assertEqual(hooks.changed_files(repo.root), {"view.html", "api.py"})
+            repo.git("switch", "-q", "main")
+            repo.commit("base.py")
+            repo.git("switch", "-q", "feature")
+            repo.git("merge", "-q", "--no-edit", "refs/heads/main")
+            self.assertEqual(hooks.changed_files(repo.root), {"view.html", "api.py"})
+            repo.git("remote", "add", "origin", str(repo.root.parent / "unused.git"))
+            self.assertEqual(hooks.changed_files(repo.root), {"setup.py", "base.py", "view.html", "api.py"})
+
     def test_테스트가_실패하면_명령과_출력을_보여_주고_막는다(self):
         with TempGitRepo() as repo:
             self.configure(repo, [sys.executable, "-c", "print('1 failed'); raise SystemExit(1)"])
