@@ -71,7 +71,7 @@ Claude Code에서는 다음처럼 부릅니다. Codex에서는 `$new-project`로
 /new-project my-app python 할 일 목록 CLI
 ```
 
-다음 순서로 진행합니다.
+첫 실행 계획은 분석 → 설계 → 구현 → 테스트 → 운영 및 유지보수 → 산출물 관리 순서로 작성합니다. 대표 사용자 행동과 설계 이유를 먼저 정하고 다음 도구를 사용합니다.
 
 1. `scripts/new_project.py`로 새 폴더에 린트 설정, `.gitignore`, CI(공통 + 언어별), README·AGENTS.md·CLAUDE.md·CHANGELOG, 첫 실행 계획과 목록, 공통 규칙·언어 규칙·스킬·검사·훅을 깔고 `git init` 합니다.
 2. 언어 공식 도구(Spring Initializr, `uv init`, Vite, `flutter create`, `go mod init`)로 뼈대를 만듭니다. 이미 깐 파일은 덮어쓰지 않습니다.
