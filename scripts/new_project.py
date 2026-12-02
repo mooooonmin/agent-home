@@ -47,7 +47,7 @@ sync_rules = _load_sync_rules()
 @dataclass(frozen=True)
 class LanguageSetup:
     lint_files: tuple[tuple[str, str], ...]  # (templates/lint 안의 경로, 프로젝트 안의 경로)
-    commands: str  # AGENTS.md의 명령어 칸에 넣을 포맷·린트·테스트 명령
+    commands: str  # README 시작하기에 넣을 포맷·린트·테스트 명령
     gitignore: str  # .gitignore에 덧붙일 줄
     skeleton_file: str  # 언어 뼈대가 생겼는지 알 수 있는 파일. 이 파일이 생긴 뒤부터 끝내기 전 훅이 checks를 돌림
     checks: tuple[tuple[str, ...], ...]  # 코드 변경 시 항상 돌리는 검사
@@ -127,8 +127,6 @@ def read_template(source: Path, rel: str) -> str:
 def agents_md(source: Path, request: ProjectRequest) -> str:
     text = LEADING_COMMENT.sub("", read_template(source, "templates/AGENTS.project.md"), count=1)
     text = text.replace("<저장소 이름>", request.name).replace(DESCRIPTION_PLACEHOLDER, request.description)
-    commands = f"{LANGUAGE_SETUPS[request.language].commands}\npython -I scripts/repo_checks.py   # 저장소 규칙 검사"
-    text = text.replace("<테스트>\n<포맷·린트>", commands)
     if not request.translation:
         text = TRANSLATION_LINE.sub("", text)
     block = sync_rules.extract_block(read_template(source, "AGENTS.md"))
@@ -165,7 +163,7 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 
 {request.description}
 
-뼈대, 검사, 문서를 갖추고 CI가 통과하는 첫 동작 버전을 만듭니다.
+대표 기능이 로컬에서 동작하는 첫 버전을 만들고, 협업 설정과 배포 검증은 프로젝트 범위에 따라 확인합니다.
 
 ## 현재 상태
 
@@ -187,13 +185,17 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 - [ ] 1. **분석** — 대상 사용자, 대표 행동과 기대 결과, 범위 밖의 일을 정합니다. 외부 규격이 구현을 제한하면 근거를 연결합니다.
 - [ ] 2. **설계** — 첫 기능에 필요한 구성과 선택 이유를 기록합니다. 화면이 있으면 기준 화면·테마를, API나 저장소가 있으면 입출력 계약을 확인합니다. 큰 결정만 ADR로 남깁니다.
 - [ ] 3. **구현** — 언어 뼈대와 검사 설정을 적용하고, 대표 행동을 검증할 테스트와 그 동작에 필요한 코드를 작성합니다. README·AGENTS.md와 이 계획의 자리표시를 실제 내용으로 채웁니다.
-- [ ] 4. **테스트** — 사용자 경로로 동작을 확인하고 영향 범위의 테스트를 실행합니다. 성능 요구가 있으면 해당 화면이나 요청의 측정 결과를 남깁니다. GitHub에 올린 뒤 `checks`와 `{request.language}` CI 결과를 검증 표에 기록합니다.
+- [ ] 4. **테스트** — 사용자 경로로 동작을 확인하고 영향 범위의 테스트를 실행합니다. 성능 요구가 있으면 해당 화면이나 요청의 측정 결과를 남깁니다. GitHub를 사용하기로 했다면 승인 후 푸시하고 `checks`와 `{request.language}` CI 결과를 검증 표에 기록합니다.
 - [ ] 5. **운영 및 유지보수** — 운영 대상과 유지보수 시 확인할 명령의 위치를 정합니다. 배포한 경우에는 아래 완료 기록에 정상 동작과 복구 확인 결과를 적습니다.
 - [ ] 6. **산출물 관리** — README의 실행법과 AGENTS.md의 동작 확인법을 실제 명령에 맞추고, 설계 결정·검증 결과·최종 커밋을 연결합니다. 남은 문제와 다음 작업을 기록하고 완료된 계획을 목록에서 옮깁니다.
 
 ## 완료 조건
 
-- 위 단계별 결과를 확인하고, 로컬과 CI의 저장소 검사·포맷·린트·테스트 결과를 구분해 기록합니다. 필수 검사가 실패하거나 미확인이면 계획을 진행 중으로 둡니다.
+- **로컬 구축** — 대표 동작과 로컬 필수 검사(저장소·포맷·린트·테스트·훅)를 확인하면 완료합니다.
+- **협업 설정** — GitHub를 사용하는 경우 필수 CI 통과와 기본 브랜치 보호 설정을 확인하면 완료합니다.
+- **배포 검증** — 배포가 범위에 있으면 배포 버전의 대표 동작과 시험 환경 복구 결과를 확인하면 완료합니다.
+
+범위 밖인 항목은 `해당 없음`과 이유를 적습니다. 하기로 했으나 보류하거나 확인하지 못한 항목은 `미확인`으로 남깁니다. 로컬 완료는 독립적으로 기록합니다. 여섯 단계의 결과를 남기고 범위 안의 필수 항목이 모두 통과해야 전체 계획을 완료합니다.
 
 ## 검증
 
@@ -203,8 +205,9 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 | 저장소 규칙 | `python -I scripts/repo_checks.py` | 미확인 |
 | 훅 (브랜치) | 기본 브랜치에서 `git commit --dry-run --allow-empty -m 확인`이 막히는지 | 미확인 |
 | 훅 (테스트) | 작업 브랜치에서 실패하는 테스트를 잠시 두고 응답을 끝낼 때 막히는지 | 미확인 |
-| 언어 검사·테스트 | AGENTS.md의 명령어 | 미확인 |
-| CI | GitHub Actions | 미확인 |
+| 언어 검사·테스트 | README의 시작하기 | 미확인 |
+| 협업 설정 | 필수 CI 결과와 기본 브랜치 보호 설정 | 미확인 |
+| 배포 검증 | 배포 버전 동작과 시험 환경 복구 결과 | 미확인 |
 
 ## 결정과 남은 문제
 
@@ -217,7 +220,7 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 - 배포 버전에서 대표 사용자 행동을 실행한 결과
 - 시험 환경에서 사용한 복구 절차의 위치와 복구 후 같은 행동을 실행한 결과
 
-확인하지 못한 항목은 이유와 함께 미확인으로 기록합니다.
+범위 안에서 확인하지 못한 항목은 이유와 함께 미확인으로 기록합니다.
 """
 
 
@@ -251,9 +254,11 @@ def base_files(source: Path, request: ProjectRequest, today: str) -> dict[str, s
     files[".agent-checks.json"] = agent_checks(setup)
     files["AGENTS.md"] = agents_md(source, request)
     readme = read_template(source, "templates/docs/README.md")
-    files["README.md"] = readme.replace("<프로젝트 이름>", request.name).replace(
-        "<무엇을 하는 프로젝트인지 한두 문장>", request.description
-    )
+    files["README.md"] = fill(readme, {
+        "<프로젝트 이름>": request.name,
+        "<무엇을 하는 프로젝트인지 한두 문장>": request.description,
+        "<테스트 명령>": f"{setup.commands}\npython -I scripts/repo_checks.py   # 저장소 규칙 검사",
+    })
     files["docs/exec-plans/README.md"] = exec_plans_readme(source, today)
     files["docs/exec-plans/active/0001-initial-setup.md"] = initial_plan(request, today)
     return files
