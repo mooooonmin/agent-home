@@ -11,7 +11,7 @@
 
 - 두 도구가 같은 스크립트(`templates/ci/agent_hooks.py`, 프로젝트에서는 `scripts/agent_hooks.py`)를 부릅니다.
   - `pre-bash`: `main`·`master`로 바로 커밋·푸시하는 git 명령을 막습니다. 새 저장소의 첫 커밋·첫 푸시는 허용합니다.
-  - `stop`: 커밋하지 않은 변경이나 올리지 않은 커밋이 있으면 저장소 검사를 돌리고, 실패하면 끝내지 않게 합니다.
+  - `stop`: [검사 범위](../setup.md#끝내기-전-언어-검사-설정)에 파일 변경이나 새 커밋이 있으면 저장소 검사를 돌리고, 실패하면 끝내지 않게 합니다.
 - Claude Code는 `.claude/settings.json`(셸 없이 실행하는 `args` 형식), Codex는 `.codex/hooks.json`(git으로 저장소 루트를 찾아 실행)에 설정합니다.
 - 설정이 가리키는 훅 스크립트가 있는지 저장소 검사가 확인합니다.
 

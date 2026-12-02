@@ -114,6 +114,9 @@ class TempGitRepo:
         self.git("add", name)
         self.git("commit", "-q", "-m", "init")
 
+    def changed_files(self):
+        return hooks.changed_files(self.root, hooks.local_base(self.root))
+
 
 def run_main(argv, payload) -> tuple[int, str]:
     stderr = io.StringIO()
@@ -122,6 +125,19 @@ def run_main(argv, payload) -> tuple[int, str]:
 
 
 class RepoHookTest(unittest.TestCase):
+    def test_stop_로컬_작업_브랜치에서_변경이_생겨야_저장소_검사를_실행한다(self):
+        with TempGitRepo() as repo:
+            (repo.root / "check.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+            repo.git("add", "check.py")
+            repo.git("commit", "-qm", "init")
+            repo.git("switch", "-qc", "feature")
+            payload = {"cwd": str(repo.root)}
+            self.assertEqual(run_main(["stop", "check.py"], payload)[0], hooks.EXIT_ALLOW)
+            repo.git("commit", "--allow-empty", "-qm", "bad")
+            self.assertEqual(run_main(["stop", "check.py"], payload)[0], hooks.EXIT_BLOCK)
+            repo.commit("README.md")
+            self.assertEqual(run_main(["stop", "check.py"], payload)[0], hooks.EXIT_BLOCK)
+
     def test_저장소_상태를_읽는다(self):
         with TempGitRepo() as repo:
             self.assertEqual(hooks.read_repo_state(repo.root), hooks.RepoState(branch="main", has_commits=False))
@@ -190,18 +206,18 @@ class ProjectChecksHookTest(unittest.TestCase):
         with TempGitRepo() as repo:
             repo.commit("setup.py")
             repo.git("tag", "main")
-            self.assertEqual(hooks.changed_files(repo.root), {"setup.py"})
+            self.assertEqual(repo.changed_files(), {"setup.py"})
             repo.git("switch", "-qc", "feature")
             repo.commit("view.html")
             (repo.root / "api.py").touch()
-            self.assertEqual(hooks.changed_files(repo.root), {"view.html", "api.py"})
+            self.assertEqual(repo.changed_files(), {"view.html", "api.py"})
             repo.git("switch", "-q", "main")
             repo.commit("base.py")
             repo.git("switch", "-q", "feature")
             repo.git("merge", "-q", "--no-edit", "refs/heads/main")
-            self.assertEqual(hooks.changed_files(repo.root), {"view.html", "api.py"})
+            self.assertEqual(repo.changed_files(), {"view.html", "api.py"})
             repo.git("remote", "add", "origin", str(repo.root.parent / "unused.git"))
-            self.assertEqual(hooks.changed_files(repo.root), {"setup.py", "base.py", "view.html", "api.py"})
+            self.assertEqual(repo.changed_files(), {"setup.py", "base.py", "view.html", "api.py"})
 
     def test_테스트가_실패하면_명령과_출력을_보여_주고_막는다(self):
         with TempGitRepo() as repo:
@@ -257,23 +273,26 @@ class ProjectChecksHookTest(unittest.TestCase):
             repo.commit("shared.py")
             repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
             repo.git("mv", "shared.py", "new.py")
-            self.assertEqual(hooks.changed_files(repo.root), {"shared.py", "new.py"})
+            self.assertEqual(repo.changed_files(), {"shared.py", "new.py"})
             repo.git("commit", "-qm", "rename")
-            self.assertEqual(hooks.changed_files(repo.root), {"shared.py", "new.py"})
+            self.assertEqual(repo.changed_files(), {"shared.py", "new.py"})
 
     def test_첫_커밋_전에도_스테이징과_미추적_파일을_읽는다(self):
         with TempGitRepo() as repo:
             (repo.root / " first.py").touch()
             repo.git("add", " first.py")
             (repo.root / "second.py").touch()
-            self.assertEqual(hooks.changed_files(repo.root), {" first.py", "second.py"})
+            self.assertEqual(repo.changed_files(), {" first.py", "second.py"})
 
     def test_경로_조회를_일부만_성공하면_전체_테스트를_실행한다(self):
         with TempGitRepo() as repo:
             repo.commit()
             self.configure(repo, tests={"full": [sys.executable, "-c", "raise SystemExit(4)"], "by_path": {}})
             with mock.patch.object(hooks, "git_output", side_effect=["readme.md\0", None]):
-                self.assertIn("종료 코드 4", hooks.project_check_problems(repo.root)[0])
+                paths = hooks.changed_files(repo.root, None)
+            self.assertIsNone(paths)
+            with mock.patch.object(hooks, "changed_files", return_value=paths):
+                self.assertIn("종료 코드 4", self.stop(repo)[1])
 
     def test_저장소_검사와_언어_검사의_실패를_함께_알린다(self):
         with TempGitRepo() as repo:
@@ -316,6 +335,23 @@ class ProjectChecksHookTest(unittest.TestCase):
             repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
             (repo.root / "한글 문서.md").write_text("# 문서\n", encoding="utf-8")
             self.assertEqual(self.stop(repo)[0], hooks.EXIT_ALLOW)
+
+    def test_등록한_Markdown을_바꾸면_해당_테스트만_실행한다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, tests={
+                "full": [sys.executable, "-c", "raise SystemExit(3)"],
+                "by_path": {"screen.md": [sys.executable, "-c", "raise SystemExit(7)"]},
+            })
+            (repo.root / "check.py").touch()
+            (repo.root / "screen.md").touch()
+            repo.git("add", "-A")
+            repo.git("commit", "-qm", "init")
+            repo.git("switch", "-qc", "feature")
+            (repo.root / "screen.md").write_text("# 화면\n", encoding="utf-8")
+            code, message = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertIn("종료 코드 7", message)
+            self.assertNotIn("종료 코드 3", message)
 
     def test_커밋했지만_올리지_않은_코드도_돌린다(self):
         with TempGitRepo() as repo:

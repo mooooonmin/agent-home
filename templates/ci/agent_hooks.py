@@ -8,10 +8,11 @@
                     같은 폴더에 repo_checks.py가 있으면 커밋 제목도 봅니다: `git commit -m "제목"`처럼 제목이 명령에
                     그대로 있으면 커밋 전에, `git push` 전에는 아직 올리지 않은 커밋의 제목을 검사합니다.
                     heredoc·$(...)·파일로 준 제목은 읽지 않으므로, 커밋과 푸시를 한 명령으로 하면 CI에서 잡힙니다.
-  stop CHECK [...]  응답을 끝내기 전: 커밋하지 않은 변경이나 올리지 않은 커밋이 있으면 `python -I CHECK ...`를
+  stop CHECK [...]  응답을 끝내기 전: 검사할 변경이 있거나 변경 범위를 확인할 수 없으면 `python -I CHECK ...`를
                     저장소 루트에서 돌리고, 실패하면 끝내지 않고 고치게 합니다. 이미 한 번 막았으면(stop_hook_active)
                     다시 막지 않습니다.
-                    저장소 루트에 .agent-checks.json이 있으면 그 안의 포맷·린트·테스트 명령도 돌립니다. 문서(*.md)만
+                    저장소 루트에 .agent-checks.json이 있으면 그 안의 포맷·린트·테스트 명령도 돌립니다. 설정의
+                    requires와 tests.by_path에 지정하지 않은 문서(*.md)만
                     바뀌었거나 requires 파일(예: pyproject.toml)이 아직 없으면 건너뜁니다. 도구가 없거나 제한 시간을
                     넘기면 통과로 치지 않고 "미확인"으로 보고하게 합니다.
 
@@ -303,22 +304,21 @@ def pre_bash(payload: dict) -> int:
     return EXIT_ALLOW
 
 
-def has_unfinished_work(root: Path) -> bool:
-    """커밋하지 않은 변경이나, 어느 원격에도 올리지 않은 커밋이 있는지."""
-    if git_output(root, "status", "--porcelain"):
-        return True
-    unpushed = git_output(root, "rev-list", "--count", "HEAD", "--not", "--remotes")
-    return bool(unpushed) and unpushed != "0"
-
-
-def changed_files(root: Path) -> set[str] | None:
-    """작업 트리·인덱스와 아직 반영하지 않은 작업 커밋의 파일."""
-    committed = ("log", "--ignore-missing", "--format=", "-m", "--name-only", "--no-renames", "-z", "HEAD", "--not", "--remotes")
+def local_base(root: Path) -> str | None:
     if git_output(root, "remote") == "":
         branch = git_output(root, "symbolic-ref", "--quiet", "HEAD")
         bases = git_output(root, "for-each-ref", "--format=%(refname)", "refs/heads/main", "refs/heads/master")
         if branch and branch != bases and bases in ("refs/heads/main", "refs/heads/master"):
-            committed = ("diff", "--name-only", "--no-renames", "-z", f"{bases}...HEAD")
+            return bases
+    return None
+
+
+def changed_files(root: Path, base: str | None) -> set[str] | None:
+    """작업 트리·인덱스와 아직 반영하지 않은 작업 커밋의 파일."""
+    if base:
+        committed = ("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD")
+    else:
+        committed = ("log", "--ignore-missing", "--format=", "-m", "--name-only", "--no-renames", "-z", "HEAD", "--not", "--remotes")
     queries = (
         ("diff", "--name-only", "--no-renames", "-z"),
         ("diff", "--name-only", "--no-renames", "-z", "--cached"),
@@ -418,18 +418,18 @@ def command_problem(root: Path, command: tuple[str, ...], deadline: float) -> st
     return f"`{shown}`: 실패했습니다(종료 코드 {code}).\n{text}"
 
 
-def project_check_problems(root: Path) -> list[str]:
+def project_check_problems(root: Path, paths: set[str] | None) -> list[str]:
     try:
         checks = load_project_checks(root)
     except (OSError, ValueError) as error:
         return [f"{PROJECT_CHECKS_FILE}을 읽을 수 없어 언어 검사·테스트를 돌리지 못했습니다: {error}"]
     if checks is None:
         return []
-    paths = changed_files(root)
     if paths is not None:
         if checks.requires not in paths and not (root / checks.requires).is_file():
             return []
-        paths = {path for path in paths if path == checks.requires or not path.endswith(DOCUMENT_SUFFIX)}
+        paths = {path for path in paths
+                 if path == checks.requires or path in checks.by_path or not path.endswith(DOCUMENT_SUFFIX)}
         if not paths:
             return []
     deadline = time.monotonic() + PROJECT_CHECKS_TIMEOUT_SECONDS
@@ -456,9 +456,16 @@ def stop(payload: dict, check: list[str]) -> int:
     if not root_text or not check:
         return EXIT_ALLOW
     root = Path(root_text)
-    if not (root / check[0]).is_file() or not has_unfinished_work(root):
-        return EXIT_ALLOW  # 검사 도구가 없거나, 바뀐 것도 올리지 않은 커밋도 없으면 검사하지 않음
-    problems = repo_check_problems(root, check) + project_check_problems(root)
+    if not (root / check[0]).is_file():
+        return EXIT_ALLOW
+    base = local_base(root)
+    paths = changed_files(root, base)
+    if paths == set():
+        # 빈 커밋이나 변경을 되돌린 커밋도 제목 검사가 필요합니다.
+        latest = git_output(root, "log", "--ignore-missing", "-1", "--format=%H", "HEAD", "--not", base or "--remotes", "--")
+        if latest == "":
+            return EXIT_ALLOW
+    problems = repo_check_problems(root, check) + project_check_problems(root, paths)
     if not problems:
         return EXIT_ALLOW
     print(
