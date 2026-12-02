@@ -203,7 +203,7 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 |---|---|---|
 | 대표 사용자 행동과 기대 결과 | 해당 시나리오를 재현하는 테스트 또는 실행 명령 | 미확인 |
 | 저장소 규칙 | `python -I scripts/repo_checks.py` | 미확인 |
-| 훅 (브랜치) | 기본 브랜치에서 `git commit --dry-run --allow-empty -m 확인`이 막히는지 | 미확인 |
+| 훅 (브랜치) | 첫 커밋 후 사용하는 도구에서 기본 브랜치로 전환해 `git commit --dry-run --allow-empty -m "chore(hook): 브랜치 보호 확인"`을 실행하고 기본 브랜치 직접 커밋 사유로 차단되는지 확인 | 미확인 |
 | 훅 (테스트) | 작업 브랜치에서 실패하는 테스트를 잠시 두고 응답을 끝낼 때 막히는지 | 미확인 |
 | 언어 검사·테스트 | README의 시작하기 | 미확인 |
 | 협업 설정 | 필수 CI 결과와 기본 브랜치 보호 설정 | 미확인 |
