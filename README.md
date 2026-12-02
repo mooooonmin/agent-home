@@ -95,20 +95,20 @@ python -I scripts/new_project.py --name my-app --language python --description "
 
 클라우드 세션에는 **세션에 넣은 저장소의 파일만** 있고 내 PC의 `~/.claude/`, `~/.codex/`는 따라가지 않습니다. 그래서 프로젝트 저장소에도 규칙이 있어야 합니다.
 
-1. 미리보기로 바뀔 파일을 확인합니다. 공통 규칙은 프로젝트 `AGENTS.md`의 `agent-home:common-rules` 표시 사이에만 들어가고(없으면 맨 아래에 붙음), 코드·문서 작성 규칙(`code.md`, `writing-docs.md`)과 언어 규칙, `update-docs` 스킬, 검사·훅 스크립트가 함께 들어갑니다.
+1. 대상 경로와 언어를 정하고 미리보기로 바뀔 파일을 확인합니다. 번역 프로젝트는 미리보기부터 `--translation`을 붙이고, 일반 프로젝트는 이 옵션을 생략합니다. 아래는 Python 번역 프로젝트의 예입니다. 공통 규칙은 프로젝트 `AGENTS.md`의 `agent-home:common-rules` 표시 사이에 들어갑니다(표시가 없으면 맨 아래에 붙음). 코드·문서 작성 규칙과 언어 규칙, `update-docs` 스킬, 검사·훅 스크립트도 함께 들어갑니다.
    ```bash
-   python -I scripts/sync_rules.py --target ../my-app --lang python
+   python -I scripts/sync_rules.py --target ../my-app --lang python --translation
    ```
-2. 문제없으면 `--apply`를 붙여 반영합니다. 번역 저장소라면 `--translation`도 붙입니다.
+2. 목록을 확인한 뒤 미리보기에 사용한 명령 끝에 `--apply`만 붙여 반영합니다.
    ```bash
-   python -I scripts/sync_rules.py --target ../my-app --lang python --apply
+   python -I scripts/sync_rules.py --target ../my-app --lang python --translation --apply
    ```
 3. 도구가 "확인 필요"로 알려 준 것을 처리합니다. 원래 있던 `CLAUDE.md`에는 맨 위에 `@AGENTS.md` 줄을 넣습니다. 고친 흔적이 있는 예전 규칙 사본(`.claude/rules/basics.md` 등)은 지우지 않고 남겨 두므로, 프로젝트만의 내용을 `AGENTS.md` 위쪽으로 옮긴 뒤 직접 지웁니다.
 4. `AGENTS.md` 위쪽(표시 밖)에 저장소 안내를 채웁니다. 형식은 `templates/AGENTS.project.md`를 봅니다.
 5. 언어에 맞는 `templates/lint/` 설정과 `templates/ci/`의 GitHub Actions를 넣고, 끝내기 전 훅이 돌릴 명령을 `.agent-checks.json`에 적습니다. 이 파일은 도구가 만들지 않으며, 없으면 테스트가 돌지 않습니다([갱신·보존 범위](docs/setup.md#원본과-사본)).
 6. Codex를 쓴다면 그 프로젝트에서 훅을 한 번 승인합니다([훅](docs/setup.md#훅)).
 
-이 저장소가 규칙의 **원본**입니다. 규칙을 고칠 땐 여기서 고친 뒤 같은 명령으로 프로젝트에 다시 반영합니다. 반영할 때마다 프로젝트의 `.agent-home-version`에 agent-home 커밋이 적히므로, 그 뒤 바뀐 내용을 [CHANGELOG](CHANGELOG.md)에서 찾을 수 있습니다.
+이 저장소가 규칙의 **원본**입니다. 규칙을 고칠 땐 여기서 고친 뒤 같은 명령으로 프로젝트에 다시 반영합니다. 프로젝트에 반영한 agent-home 커밋은 `.agent-home-version`에서 확인합니다([설정 가이드](docs/setup.md#원본과-사본)).
 
 ### 로컬 PC에서도 같은 규칙 쓰기
 
