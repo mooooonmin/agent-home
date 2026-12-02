@@ -3,6 +3,8 @@ paths:
   - "**/*.{py,pyi,ipynb,java,kt,kts,gradle,ts,tsx,js,jsx,mjs,cjs,dart,go,rs,c,h,cpp,cs,swift,rb,php,sh,ps1,sql}"
   - "**/{pyproject.toml,requirements*.txt,package.json,pubspec.yaml,go.mod,pom.xml,Dockerfile*,*compose*.yml,*compose*.yaml}"
   - ".github/**"
+  - "**/*.{html,css,scss,vue,svelte,astro}"
+  - "**/components.json"
 ---
 
 # 코딩 규칙
@@ -32,6 +34,13 @@ agent-home 공통 규칙의 일부로, 코드를 다룰 때 읽습니다. 항상
   - 검사 도구를 직접 만들었다면 그 도구에도 테스트를 붙입니다.
 - **불변 우선**: 값을 바꾸기보다 새 값을 만듭니다. 공유 상태와 부수 효과는 최소화하고, 있으면 드러나게 둡니다.
 - 큰 설계 결정(라이브러리 선택, 구조 변경, 저장 방식)은 ADR로 남깁니다. 방법은 `writing-docs.md`의 문서 구성을 따릅니다.
+
+## 화면 추가와 변경
+
+- 먼저 같은 역할의 기존 화면과 프로젝트의 테마·공통 컴포넌트를 확인합니다. 첫 화면이라면 그 화면을 기준으로 삼고, 프로젝트 `AGENTS.md`의 작업별 안내에 기준 화면과 테마 코드 위치를 적습니다.
+- 새 화면은 기준 화면의 콘텐츠 폭·여백·제목 단계·주요 버튼 위치를 따릅니다. 색상과 글자 크기는 테마의 값을, 버튼·입력·오류 표시 등 같은 동작은 기존 컴포넌트와 상태 표현을 재사용합니다.
+- shadcn/ui를 쓰는 프로젝트는 `components.json`과 로컬 컴포넌트를 먼저 확인하고, 새 조합이 필요할 때 [공식 스킬](https://ui.shadcn.com/docs/skills)과 [테마 문서](https://ui.shadcn.com/docs/theming)를 참고합니다.
+- 공통 규격을 바꾸면 영향을 받는 기존 화면도 함께 확인합니다. 특정 화면만 달라야 하면 그 이유를 PR에 적습니다. 같은 화면 폭과 상태에서 기준 화면과 새 화면을 비교하고, 반응형 화면은 좁은 폭에서도 확인합니다.
 
 ## 오류 처리
 
