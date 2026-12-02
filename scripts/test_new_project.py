@@ -7,6 +7,7 @@ import contextlib
 import dataclasses
 import importlib.util
 import io
+import json
 import re
 import subprocess
 import sys
@@ -84,6 +85,56 @@ class NewProjectTest(unittest.TestCase):
         line = next(line for line in agents.splitlines() if "type은 `" in line)
         listed = re.findall(r"`([a-z]+)`", line.split("type은", 1)[1].split("이고", 1)[0])
         self.assertEqual(tuple(listed), load_from(request.target, "repo_checks").COMMIT_TYPES)
+
+    def test_번역_확인표는_번역_프로젝트의_공통_PR_양식_뒤에만_붙는다(self):
+        path = ".github/pull_request_template.md"
+        common = (SOURCE / path).read_text(encoding="utf-8")
+        checklist = (SOURCE / "templates/translation-repo/pr-checklist.md").read_text(encoding="utf-8")
+        self.assertNotIn("## 번역 확인", common)
+        self.assertIn("## 번역 확인", checklist)
+        for translation, expected in ((False, common), (True, common + "\n" + checklist)):
+            with self.subTest(translation=translation):
+                request = request_for(self.parent / str(translation), "python", translation)
+                new_project.create(SOURCE, request, TODAY)
+                self.assertEqual((request.target / path).read_text(encoding="utf-8"), expected)
+
+    def test_기존_프로젝트_갱신은_미리보기대로_공통_파일만_바꾼다(self):
+        request = request_for(self.parent, "python")
+        new_project.create(SOURCE, request, TODAY)
+        target = request.target
+        sync = new_project.sync_rules
+        agents = target / "AGENTS.md"
+        local_guide = "# 프로젝트 전용 명령\n\n"
+        old_block = f"{sync.BLOCK_START}\n예전 규칙\n{sync.BLOCK_END}\n"
+        agents.write_text(local_guide + old_block, encoding="utf-8")
+        old_files = [".claude/rules/code.md", "scripts/agent_hooks.py", ".agent-home-version"]
+        for rel in old_files:
+            (target / rel).write_text("old\n", encoding="utf-8")
+        for rel in ("README.md", ".github/pull_request_template.md", ".github/workflows/checks.yml"):
+            with (target / rel).open("a", encoding="utf-8") as stream:
+                stream.write("\n# 프로젝트 전용 설정\n")
+        for rel in (".claude/settings.json", ".codex/hooks.json", ".agent-checks.json"):
+            path = target / rel
+            config = json.loads(path.read_text(encoding="utf-8"))
+            if rel == ".agent-checks.json":
+                config["tests"]["by_path"]["tests/test_total.py"] = ["python", "-m", "pytest", "tests/test_total.py"]
+            else:
+                config["hooks"]["Stop"][0]["hooks"][0]["timeout"] = 900
+            path.write_text(json.dumps(config, indent=4), encoding="utf-8")
+
+        def snapshot():
+            return {p: p.read_bytes() for p in target.rglob("*") if ".git" not in p.parts and p.is_file()}
+
+        before = snapshot()
+        preview = sync.plan_project(SOURCE, target, set())
+        self.assertEqual(snapshot(), before)
+        self.assertEqual({c.path for c in preview.changes}, {agents, *(target / rel for rel in old_files)})
+        sync.apply(sync.plan_project(SOURCE, target, set()))
+        self.assertEqual(snapshot(), {**before, **{c.path: c.content for c in preview.changes}})
+        block = sync.extract_block((SOURCE / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertEqual(agents.read_text(encoding="utf-8"), local_guide + block + "\n")
+        self.assertEqual((target / "scripts/agent_hooks.py").read_bytes(), (SOURCE / "templates/ci/agent_hooks.py").read_bytes())
+        self.assertEqual(sync.plan_project(SOURCE, target, set()).changes, [])
 
     def test_채워야_할_자리표시를_검사가_하나도_놓치지_않는다(self):
         for translation in (False, True):
