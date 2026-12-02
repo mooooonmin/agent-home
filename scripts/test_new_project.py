@@ -130,7 +130,10 @@ class NewProjectTest(unittest.TestCase):
         new_project.create(SOURCE, request, TODAY)
         agents = (request.target / "AGENTS.md").read_text(encoding="utf-8")
         self.assertTrue(agents.startswith("# demo-app\n\n시험용 앱\n"))
-        self.assertIn("go test -race ./...", agents)
+        readme = (request.target / "README.md").read_text(encoding="utf-8")
+        self.assertIn("go test -race ./...", readme)
+        self.assertNotIn("go test -race ./...", agents)
+        self.assertIn("README.md#시작하기", agents)
         self.assertIn(new_project.sync_rules.BLOCK_START, agents)
         for placeholder in ("<저장소 이름>", new_project.DESCRIPTION_PLACEHOLDER, "<테스트>", "번역 저장소라면"):
             self.assertNotIn(placeholder, agents)
@@ -156,6 +159,9 @@ class NewProjectTest(unittest.TestCase):
         plan = (request.target / "docs/exec-plans/active/0001-initial-setup.md").read_text(encoding="utf-8")
         stages = re.findall(r"^- \[ \] \d+\. \*\*(.+?)\*\*", plan, re.MULTILINE)
         self.assertEqual(stages, ["분석", "설계", "구현", "테스트", "운영 및 유지보수", "산출물 관리"])
+        criteria = plan.split("## 완료 조건", 1)[1].split("## 검증", 1)[0]
+        for label in ("로컬 구축", "협업 설정", "배포 검증", "해당 없음", "미확인"):
+            self.assertIn(label, criteria)
         for rel in ("docs/adr", "docs/exec-plans/plan-template.md", "docs/exec-plans/completed",
                     "docs/exec-plans/tech-debt-tracker.md"):
             self.assertFalse((request.target / rel).exists(), rel)
