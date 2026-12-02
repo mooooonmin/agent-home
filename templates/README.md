@@ -9,7 +9,7 @@
 | `ci/` | 저장소 검사·훅 스크립트와 테스트, GitHub Actions. [자세히](ci/README.md) | `scripts/`, `.github/workflows/` |
 | `lint/` | 언어별 린트·포맷·계층 검사 설정, `.editorconfig`, `.gitattributes`, `.gitignore`. [자세히](lint/README.md) | 프로젝트 루트 |
 | `docs/` | README, 폴더 README, CHANGELOG, ADR, 실행 계획 템플릿 | `README.md`, `CHANGELOG.md`, `docs/` |
-| `translation-repo/` | 번역 저장소용 README·NOTICE·TRANSLATION.md | 번역 저장소 루트 |
+| `translation-repo/` | 번역 저장소용 README·NOTICE·TRANSLATION.md와 PR 확인 항목 | 번역 저장소 루트, PR 확인 항목은 생성 시 공통 PR 양식 끝에 추가 |
 
 바꾼 뒤 확인(새 프로젝트가 깨지지 않는지 포함):
 

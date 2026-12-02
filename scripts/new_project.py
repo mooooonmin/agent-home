@@ -9,7 +9,7 @@
 - 새 폴더는 --path(기본: agent-home이 있는 폴더) 아래 --name으로 만듭니다. 비어 있지 않은 폴더면 멈춥니다.
 - 언어별 뼈대(코드, 빌드 파일)는 만들지 않습니다. 각 언어의 공식 도구로 만듭니다(new-project 스킬 참고).
 - 공통 규칙·언어 규칙·스킬·검사·훅 스크립트와 훅 설정은 sync_rules.py와 같은 함수로 넣습니다.
-- --translation을 붙이면 번역 저장소용 규칙·스킬과 TRANSLATION.md도 넣습니다.
+- --translation을 붙이면 번역 저장소용 규칙·스킬·TRANSLATION.md와 PR 번역 확인표도 넣습니다.
 
 표준 라이브러리만 씁니다.
 """
@@ -249,6 +249,9 @@ def base_files(source: Path, request: ProjectRequest, today: str) -> dict[str, s
     if request.translation:
         copies["TRANSLATION.md"] = "templates/translation-repo/TRANSLATION.md"
     files = {dst: read_template(source, src) for dst, src in copies.items()}
+    if request.translation:
+        checklist = read_template(source, "templates/translation-repo/pr-checklist.md")
+        files[".github/pull_request_template.md"] += "\n" + checklist
     files[".gitignore"] = f"{read_template(source, 'templates/lint/.gitignore')}\n# {request.language}\n{setup.gitignore}\n"
     files[".env.example"] = "# 필요한 환경 변수를 값 없이 적습니다. 실제 값은 .env(커밋하지 않음)나 CI 비밀값에 둡니다.\n"
     files[".agent-checks.json"] = agent_checks(setup)
@@ -322,7 +325,7 @@ def parse_request(argv: list[str] | None) -> tuple[ProjectRequest, bool]:
     parser.add_argument("--language", required=True, choices=sorted(LANGUAGE_SETUPS))
     parser.add_argument("--description", default=DESCRIPTION_PLACEHOLDER, help="이 저장소가 무엇인지 한두 문장")
     parser.add_argument("--path", help="새 폴더를 만들 상위 폴더 (기본: agent-home이 있는 폴더)")
-    parser.add_argument("--translation", action="store_true", help="번역 저장소용 규칙·스킬·TRANSLATION.md도 넣기")
+    parser.add_argument("--translation", action="store_true", help="번역 저장소용 규칙·스킬·TRANSLATION.md와 PR 번역 확인표도 넣기")
     parser.add_argument("--apply", action="store_true", help="실제로 만듭니다. 없으면 미리보기만 합니다")
     args = parser.parse_args(argv)
     if not NAME_PATTERN.match(args.name):
