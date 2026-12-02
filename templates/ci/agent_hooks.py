@@ -312,12 +312,18 @@ def has_unfinished_work(root: Path) -> bool:
 
 
 def changed_files(root: Path) -> set[str] | None:
-    """커밋하지 않았거나 어느 원격에도 올리지 않은 커밋에서 바뀐 파일."""
+    """작업 트리·인덱스와 아직 반영하지 않은 작업 커밋의 파일."""
+    committed = ("log", "--ignore-missing", "--format=", "-m", "--name-only", "--no-renames", "-z", "HEAD", "--not", "--remotes")
+    if git_output(root, "remote") == "":
+        branch = git_output(root, "symbolic-ref", "--quiet", "HEAD")
+        bases = git_output(root, "for-each-ref", "--format=%(refname)", "refs/heads/main", "refs/heads/master")
+        if branch and branch != bases and bases in ("refs/heads/main", "refs/heads/master"):
+            committed = ("diff", "--name-only", "--no-renames", "-z", f"{bases}...HEAD")
     queries = (
         ("diff", "--name-only", "--no-renames", "-z"),
         ("diff", "--name-only", "--no-renames", "-z", "--cached"),
         ("ls-files", "--others", "--exclude-standard", "-z"),
-        ("log", "--ignore-missing", "--format=", "-m", "--name-only", "--no-renames", "-z", "HEAD", "--not", "--remotes"),
+        committed,
     )
     paths = set()
     for query in queries:
