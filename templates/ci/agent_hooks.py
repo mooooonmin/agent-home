@@ -34,7 +34,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 PROTECTED_BRANCHES = frozenset({"main", "master"})
@@ -82,6 +82,17 @@ class RepoState:
 class ProjectChecks:
     requires: str  # 이 파일이 생기기 전(언어 뼈대를 만들기 전)에는 돌리지 않음
     commands: tuple[tuple[str, ...], ...]
+    full_test: tuple[str, ...] | None = None
+    by_path: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    def test_commands(self, root: Path, paths: set[str] | None) -> list[tuple[str, ...]]:
+        if self.full_test is None:
+            return []
+        if not paths or paths & {PROJECT_CHECKS_FILE, self.requires} or not paths <= self.by_path.keys():
+            return [self.full_test]
+        if any(not (root / path).is_file() for path in paths):
+            return [self.full_test]
+        return list(dict.fromkeys(self.by_path[path] for path in sorted(paths)))
 
 
 def strip_heredocs(command: str) -> str:
@@ -252,13 +263,15 @@ def commit_title_reason(call: GitCall, directory: Path, checks) -> str | None:
 def git_output(directory: Path, *args: str) -> str | None:
     try:
         result = subprocess.run(
-            ["git", *args], cwd=directory, capture_output=True, text=True, encoding="utf-8",
-            errors="replace",  # UTF-8이 아닌 파일 이름 때문에 훅이 오류로 끝나면 막지 못함
-            check=False,
+            ["git", *args], cwd=directory, capture_output=True, check=False,
         )
     except OSError:
         return None
-    return result.stdout.strip() if result.returncode == 0 else None
+    if result.returncode != 0:
+        return None
+    if "-z" in args:
+        return result.stdout.decode("utf-8", errors="surrogateescape")
+    return result.stdout.decode("utf-8", errors="replace").strip()
 
 
 def read_repo_state(directory: Path) -> RepoState:
@@ -298,15 +311,27 @@ def has_unfinished_work(root: Path) -> bool:
     return bool(unpushed) and unpushed != "0"
 
 
-def changed_files(root: Path) -> set[str]:
+def changed_files(root: Path) -> set[str] | None:
     """커밋하지 않았거나 어느 원격에도 올리지 않은 커밋에서 바뀐 파일."""
     queries = (
-        ("diff", "--name-only", "-z", "HEAD"),
-        ("diff", "--name-only", "-z", "--cached"),  # 커밋이 없는 새 저장소에서는 HEAD와 비교할 수 없음
+        ("diff", "--name-only", "--no-renames", "-z"),
+        ("diff", "--name-only", "--no-renames", "-z", "--cached"),
         ("ls-files", "--others", "--exclude-standard", "-z"),
-        ("log", "--format=", "--name-only", "-z", "HEAD", "--not", "--remotes"),
+        ("log", "--ignore-missing", "--format=", "-m", "--name-only", "--no-renames", "-z", "HEAD", "--not", "--remotes"),
     )
-    return {name.strip() for query in queries for name in (git_output(root, *query) or "").split("\0") if name.strip()}
+    paths = set()
+    for query in queries:
+        output = git_output(root, *query)
+        if output is None:
+            return None
+        paths.update(name for name in output.split("\0") if name)
+    return paths
+
+
+def parse_command(command: object) -> tuple[str, ...]:
+    if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command):
+        raise ValueError(f"명령은 비어 있지 않은 문자열 목록이어야 합니다: {command!r}")
+    return tuple(command)
 
 
 def load_project_checks(root: Path) -> ProjectChecks | None:
@@ -319,12 +344,16 @@ def load_project_checks(root: Path) -> ProjectChecks | None:
     commands = config.get("commands") if isinstance(config, dict) else None
     if not isinstance(requires, str) or not requires:
         raise ValueError('"requires"에 파일 이름이 필요합니다')
-    if not isinstance(commands, list) or not commands:
+    if not isinstance(commands, list) or (not commands and "tests" not in config):
         raise ValueError('"commands"에 명령 목록이 필요합니다')
-    for command in commands:
-        if not isinstance(command, list) or not command or not all(isinstance(part, str) and part for part in command):
-            raise ValueError(f"명령은 비어 있지 않은 문자열 목록이어야 합니다: {command!r}")
-    return ProjectChecks(requires, tuple(tuple(command) for command in commands))
+    common = tuple(parse_command(command) for command in commands)
+    if "tests" not in config:
+        return ProjectChecks(requires, common)
+    tests = config["tests"]
+    if not isinstance(tests, dict) or not isinstance(tests.get("by_path"), dict):
+        raise ValueError('"tests"에 전체 테스트 명령(full)과 경로별 명령 목록(by_path)이 필요합니다')
+    return ProjectChecks(requires, common, parse_command(tests.get("full")),
+                         {path: parse_command(command) for path, command in tests["by_path"].items()})
 
 
 def project_environment(root: Path) -> dict[str, str]:
@@ -388,12 +417,18 @@ def project_check_problems(root: Path) -> list[str]:
         checks = load_project_checks(root)
     except (OSError, ValueError) as error:
         return [f"{PROJECT_CHECKS_FILE}을 읽을 수 없어 언어 검사·테스트를 돌리지 못했습니다: {error}"]
-    if checks is None or not (root / checks.requires).is_file():
+    if checks is None:
         return []
-    if all(name.endswith(DOCUMENT_SUFFIX) for name in changed_files(root)):
-        return []
+    paths = changed_files(root)
+    if paths is not None:
+        if checks.requires not in paths and not (root / checks.requires).is_file():
+            return []
+        paths = {path for path in paths if path == checks.requires or not path.endswith(DOCUMENT_SUFFIX)}
+        if not paths:
+            return []
     deadline = time.monotonic() + PROJECT_CHECKS_TIMEOUT_SECONDS
-    problems = (command_problem(root, command, deadline) for command in checks.commands)
+    commands = [*checks.commands, *checks.test_commands(root, paths)]
+    problems = (command_problem(root, command, deadline) for command in commands)
     return [problem for problem in problems if problem]
 
 

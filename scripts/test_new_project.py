@@ -106,7 +106,9 @@ class NewProjectTest(unittest.TestCase):
                 request = request_for(parent, language)
                 new_project.create(SOURCE, request, TODAY)
                 checks = load_from(request.target, "agent_hooks").load_project_checks(request.target)
-                self.assertTrue(checks.commands)
+                setup = new_project.LANGUAGE_SETUPS[language]
+                self.assertEqual(checks.commands, setup.checks)
+                self.assertEqual(checks.full_test, setup.full_test)
 
     def test_복사한_검사_도구와_문서를_프로젝트_포매터와_린터에서_뺀다(self):
         ruff = tomllib.loads((SOURCE / "templates/lint/python/ruff.toml").read_text(encoding="utf-8"))
@@ -151,6 +153,10 @@ class NewProjectTest(unittest.TestCase):
         text = (request.target / "docs/exec-plans/README.md").read_text(encoding="utf-8")
         self.assertIn(f"| [초기 구축](active/0001-initial-setup.md) | 뼈대, 검사, 문서를 갖춘 첫 동작 버전 | {TODAY} |", text)
         self.assertNotIn("<제목>", text)
+        self.assertTrue((request.target / "docs/exec-plans/active/0001-initial-setup.md").is_file())
+        for rel in ("docs/adr", "docs/exec-plans/plan-template.md", "docs/exec-plans/completed",
+                    "docs/exec-plans/tech-debt-tracker.md"):
+            self.assertFalse((request.target / rel).exists(), rel)
 
     def test_템플릿_모양이_바뀌면_멈춘다(self):
         with self.assertRaises(ValueError):

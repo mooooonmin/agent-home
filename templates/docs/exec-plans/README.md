@@ -1,6 +1,6 @@
 # 실행 계획
 
-여러 세션에 걸치는 작업의 계획과 기록입니다. 기능 동작은 `README.md`와 `docs/`, 설계 결정은 [ADR](../adr/)이 담당합니다.
+여러 세션에 걸치는 작업의 목표와 진행 상황, 검증 결과를 기록합니다.
 
 ## 진행 중
 
@@ -16,6 +16,6 @@
 
 ## 관리 규칙
 
-- 새 계획은 [plan-template.md](plan-template.md)를 복사해 `active/`에 만들고 위 표에 추가합니다.
+- 다음 계획이 필요하면 agent-home의 `templates/docs/exec-plans/plan-template.md`를 `active/`에 작업 이름으로 복사해 채우고 위 표에 추가합니다.
 - 끝나면 최종 커밋과 검증 결과를 적고 `completed/`로 옮긴 뒤 표를 옮깁니다.
-- 당장 하지 않을 개선 후보는 [tech-debt-tracker.md](tech-debt-tracker.md)에 적습니다.
+- 당장 하지 않을 개선 후보가 생기면 이 폴더에 `tech-debt-tracker.md`를 만들어 근거와 완료 조건을 적습니다.

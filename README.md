@@ -73,9 +73,9 @@ Claude Code에서는 다음처럼 부릅니다. Codex에서는 `$new-project`로
 
 다음 순서로 진행합니다.
 
-1. `scripts/new_project.py`로 새 폴더에 린트 설정, `.gitignore`, CI(공통 + 언어별), README·AGENTS.md·CLAUDE.md·CHANGELOG, ADR 템플릿, 첫 실행 계획, 공통 규칙·언어 규칙·스킬·검사·훅을 깔고 `git init` 합니다.
+1. `scripts/new_project.py`로 새 폴더에 린트 설정, `.gitignore`, CI(공통 + 언어별), README·AGENTS.md·CLAUDE.md·CHANGELOG, 첫 실행 계획과 목록, 공통 규칙·언어 규칙·스킬·검사·훅을 깔고 `git init` 합니다.
 2. 언어 공식 도구(Spring Initializr, `uv init`, Vite, `flutter create`, `go mod init`)로 뼈대를 만듭니다. 이미 깐 파일은 덮어쓰지 않습니다.
-3. 첫 실행 계획(`docs/exec-plans/active/0001-initial-setup.md`)을 따라 ADR, README, AGENTS.md를 채우고 첫 기능과 테스트를 만듭니다.
+3. 첫 실행 계획(`docs/exec-plans/active/0001-initial-setup.md`)을 따라 README와 AGENTS.md를 채우고 첫 기능과 테스트를 만듭니다. 첫 ADR이나 다음 실행 계획이 필요해지면 [문서 템플릿](templates/docs/)을 복사해 작성합니다.
 4. 로컬 검사가 모두 통과하면 첫 커밋을 하고, 확인을 받은 뒤 GitHub에 올려 CI를 확인합니다. GitHub 저장소에는 병합된 PR의 브랜치를 자동으로 지우는 설정을 켭니다.
 5. 새 프로젝트를 Claude Code(와 Codex)로 다시 열어 훅이 `main` 커밋을 실제로 막는지 확인합니다.
 

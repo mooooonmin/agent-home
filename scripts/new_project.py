@@ -50,7 +50,8 @@ class LanguageSetup:
     commands: str  # AGENTS.md의 명령어 칸에 넣을 포맷·린트·테스트 명령
     gitignore: str  # .gitignore에 덧붙일 줄
     skeleton_file: str  # 언어 뼈대가 생겼는지 알 수 있는 파일. 이 파일이 생긴 뒤부터 끝내기 전 훅이 checks를 돌림
-    checks: tuple[tuple[str, ...], ...]  # 끝내기 전 훅이 돌릴 명령. 파일을 고치지 않는 것만
+    checks: tuple[tuple[str, ...], ...]  # 코드 변경 시 항상 돌리는 검사
+    full_test: tuple[str, ...]  # 영향 범위를 좁힐 수 없을 때 돌리는 전체 테스트
 
 
 LANGUAGE_SETUPS = {
@@ -59,7 +60,8 @@ LANGUAGE_SETUPS = {
         "./gradlew spotlessApply   # 포맷\n./gradlew test            # 테스트(ArchUnit 포함)\n./gradlew build           # 전체 빌드",
         "out/\n*.iml\nbin/",
         "gradlew",
-        (("./gradlew", "build"),),
+        (),
+        ("./gradlew", "build"),
     ),
     "python": LanguageSetup(
         (("python/ruff.toml", "ruff.toml"),),
@@ -67,7 +69,8 @@ LANGUAGE_SETUPS = {
         "*.egg-info/\n.coverage\nhtmlcov/",
         "pyproject.toml",
         # pytest는 tests로 좁힙니다. 전체로 돌리면 scripts/의 검사 도구 테스트가 잡혀, 프로젝트 테스트가 없어도 통과함
-        (("ruff", "format", "--check", "."), ("ruff", "check", "."), ("python", "-m", "pytest", "-q", "tests")),
+        (("ruff", "format", "--check", "."), ("ruff", "check", ".")),
+        ("python", "-m", "pytest", "-q", "tests"),
     ),
     "typescript": LanguageSetup(
         (("typescript/eslint.config.js", "eslint.config.js"), ("typescript/.prettierrc.json", ".prettierrc.json"),
@@ -80,15 +83,16 @@ LANGUAGE_SETUPS = {
             ("npx", "--no-install", "prettier", "--check", "."),
             ("npx", "--no-install", "eslint", "."),
             ("npx", "--no-install", "tsc", "--noEmit"),
-            ("npm", "test"),
         ),
+        ("npm", "test"),
     ),
     "dart": LanguageSetup(
         (("dart/analysis_options.yaml", "analysis_options.yaml"),),
         "dart format .              # 포맷\nflutter analyze            # 린트\nflutter test               # 테스트",
         ".dart_tool/\n.flutter-plugins\n.flutter-plugins-dependencies\n*.iml\n.metadata",
         "pubspec.yaml",
-        (("dart", "format", "--output=none", "--set-exit-if-changed", "."), ("flutter", "analyze"), ("flutter", "test")),
+        (("dart", "format", "--output=none", "--set-exit-if-changed", "."), ("flutter", "analyze")),
+        ("flutter", "test"),
     ),
     "go": LanguageSetup(
         (("go/.golangci.yml", ".golangci.yml"),),
@@ -96,7 +100,8 @@ LANGUAGE_SETUPS = {
         "/bin/\n*.test\ncoverage.out",
         "go.mod",
         # -race는 C 컴파일러가 필요해 Windows PC에서 실패할 수 있어 CI에서만 돌림
-        (("go", "vet", "./..."), ("golangci-lint", "run"), ("go", "test", "./...")),
+        (("go", "vet", "./..."), ("golangci-lint", "run")),
+        ("go", "test", "./..."),
     ),
 }
 
@@ -146,8 +151,6 @@ def exec_plans_readme(source: Path, today: str) -> str:
             f"| [초기 구축](active/0001-initial-setup.md) | 뼈대, 검사, 문서를 갖춘 첫 동작 버전 | {today} |",
         "| 기록 | 범위 | 근거 |\n|---|---|---|\n| [<제목>](completed/<파일>.md) | <한 줄> | 커밋 `<sha>` |":
             "아직 없습니다.",
-        # 새 프로젝트에는 아직 개선 목록 파일이 없어 링크가 깨지지 않게 이름만 둡니다.
-        "[tech-debt-tracker.md](tech-debt-tracker.md)에 적습니다": "`tech-debt-tracker.md`를 만들어 적습니다",
     })
 
 
@@ -171,22 +174,23 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 - 마지막 커밋: 없음
 - 검사·테스트: 미확인
 - 진행 중: 1단계
-- 다음 할 일: 언어 공식 도구로 뼈대 생성
+- 다음 할 일: 첫 기능의 입력과 기대 결과 확인
 - 막힌 것: 없음
 
 ## 범위
 
-- 하는 것: 언어 공식 도구로 뼈대 생성, 린트·포맷·계층 검사 적용, README·AGENTS.md 채우기, 기술 선택 ADR, 첫 기능 하나
+- 하는 것: 언어 공식 도구로 뼈대 생성, 린트·포맷·계층 검사 적용, README·AGENTS.md 채우기, 첫 기능 하나
 - 안 하는 것: <이번에 하지 않을 것>
 
 ## 단계
 
-- [ ] 1. 언어 공식 도구로 뼈대 생성 — 완료 조건: 빌드·테스트 명령이 로컬에서 동작
-- [ ] 2. 린트·포맷·계층 검사 설정 적용 — 완료 조건: 포맷·린트 명령이 통과
-- [ ] 3. 기술 선택을 `docs/adr/0001-*.md`로 기록 — 완료 조건: 채택 상태의 ADR
-- [ ] 4. README 시작하기와 AGENTS.md 명령어·동작 확인·구조 채우기 — 완료 조건: 자리표시(`<...>`) 없음
-- [ ] 5. 첫 기능 하나와 테스트 — 완료 조건: 테스트 통과
-- [ ] 6. GitHub 저장소에 올리고 CI 통과 — 완료 조건: `checks`와 `{request.language}` 워크플로 성공
+- [ ] 1. 대상 사용자, 첫 기능의 입력과 기대 결과, 구현 제약을 확인
+- [ ] 2. 설계 결정과 이유를 아래에 기록 — 큰 결정이 있으면 ADR을 작성하고 README와 AGENTS.md에 링크
+- [ ] 3. 언어 공식 도구로 뼈대 생성 — 완료 조건: 빌드·테스트 명령이 로컬에서 동작
+- [ ] 4. 린트·포맷·계층 검사 설정 적용 — 완료 조건: 포맷·린트 명령이 통과
+- [ ] 5. README 시작하기와 AGENTS.md 명령어·동작 확인·구조 채우기 — 완료 조건: 자리표시(`<...>`) 없음
+- [ ] 6. 첫 기능 하나와 테스트 — 완료 조건: 기대한 동작 확인, 관련 테스트 통과
+- [ ] 7. GitHub 저장소에 올리고 CI 통과 — 완료 조건: `checks`와 `{request.language}` 워크플로 성공
 
 ## 완료 조건
 
@@ -208,12 +212,17 @@ def initial_plan(request: ProjectRequest, today: str) -> str:
 
 ## 완료 기록
 
+검증 결과와 최종 커밋을 연결합니다. 운영 대상이 있으면 정상 동작 확인 방법과 복구 절차의 위치를 남깁니다.
 """
 
 
 def agent_checks(setup: LanguageSetup) -> str:
-    commands = ",\n".join(f"    {json.dumps(command, ensure_ascii=False)}" for command in setup.checks)
-    return f'{{\n  "requires": {json.dumps(setup.skeleton_file)},\n  "commands": [\n{commands}\n  ]\n}}\n'
+    config = {
+        "requires": setup.skeleton_file,
+        "commands": setup.checks,
+        "tests": {"full": setup.full_test, "by_path": {}},
+    }
+    return json.dumps(config, ensure_ascii=False, indent=2) + "\n"
 
 
 def base_files(source: Path, request: ProjectRequest, today: str) -> dict[str, str]:
@@ -227,8 +236,6 @@ def base_files(source: Path, request: ProjectRequest, today: str) -> dict[str, s
         ".github/pull_request_template.md": ".github/pull_request_template.md",
         "CLAUDE.md": "templates/CLAUDE.project.md",
         "CHANGELOG.md": "templates/docs/CHANGELOG.md",
-        "docs/adr/template.md": "templates/docs/adr/0001-template.md",
-        "docs/exec-plans/plan-template.md": "templates/docs/exec-plans/plan-template.md",
         **{dst: f"templates/lint/{src}" for src, dst in setup.lint_files},
     }
     if request.translation:
