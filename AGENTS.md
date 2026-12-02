@@ -49,7 +49,7 @@ Codex는 이 파일을 직접 읽고, Claude Code는 `CLAUDE.md`의 `@AGENTS.md`
 
 | 다루는 파일 | 읽을 규칙 |
 |---|---|
-| 코드·의존성·CI 파일 (`*.py`, `*.ts`, `*.java`, `*.go`, `*.dart` 등, `package.json`, `pyproject.toml`, `Dockerfile`, `.github/`) | `.claude/rules/code.md` (읽기 쉬운 코드, 설계, 오류 처리, 테스트, 스크립트, 보안·의존성) |
+| 코드·화면·의존성·CI 파일 (HTML·CSS·화면 컴포넌트, `*.py`, `*.ts`, `*.java`, `*.go`, `*.dart` 등, `package.json`, `pyproject.toml`, `Dockerfile`, `.github/`) | `.claude/rules/code.md` (설계, 화면 일관성, 오류 처리, 테스트, 스크립트, 보안·의존성) |
 | `*.md` (문서를 쓰거나 고칠 때) | `.claude/rules/writing-docs.md` (폴더 README, 문서 구성, 실행 계획, 쓰는 법) |
 | `*.java`, `build.gradle(.kts)` | `.claude/rules/lang/java.md` |
 | `*.py`, `pyproject.toml`, `requirements*.txt` | `.claude/rules/lang/python.md` |
