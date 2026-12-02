@@ -17,5 +17,5 @@
 ## 관리 규칙
 
 - 다음 계획이 필요하면 agent-home의 `templates/docs/exec-plans/plan-template.md`를 `active/`에 작업 이름으로 복사해 채우고 위 표에 추가합니다.
-- 끝나면 최종 커밋과 검증 결과를 적고 `completed/`로 옮긴 뒤 표를 옮깁니다.
+- 끝나면 계획의 마지막 커밋과 검증 표를 최신화하고 `completed/`로 옮긴 뒤 표를 옮깁니다.
 - 당장 하지 않을 개선 후보가 생기면 이 폴더에 `tech-debt-tracker.md`를 만들어 근거와 완료 조건을 적습니다.
