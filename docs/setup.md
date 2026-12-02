@@ -188,15 +188,23 @@ https://claude.ai/code?repositories=mooooonmin/agent-home&prompt=/research%20조
 {
   "requires": "pyproject.toml",
   "commands": [
-    ["ruff", "check", "."],
-    ["python", "-m", "pytest", "-q", "tests"]
-  ]
+    ["ruff", "check", "."]
+  ],
+  "tests": {
+    "full": ["python", "-m", "pytest", "-q", "tests"],
+    "by_path": {
+      "tests/test_total.py": ["python", "-m", "pytest", "-q", "tests/test_total.py"]
+    }
+  }
 }
 ```
 
-- `requires`: 이 파일이 생기기 전(언어 뼈대를 만들기 전)에는 돌리지 않습니다.
+- `requires`: 언어 뼈대를 만들기 전에 이 파일이 없으면 검사를 건너뜁니다. 이번 변경에서 기존 파일을 삭제하거나 이름을 바꾸면 전체 검사를 실행합니다.
 - `commands`: 셸을 거치지 않고 차례로 실행할 명령. 파일을 고치지 않는 검사만 적습니다. `.venv`의 도구를 먼저 찾고, `./gradlew`는 Windows에서 `gradlew.bat`을 찾습니다. `uv`를 쓰면 `["uv", "run", "pytest", "tests"]`처럼 바꿉니다.
-- 문서(`*.md`)만 바뀌었으면 돌리지 않습니다.
+- `tests`는 선택 항목입니다. 기존 설정처럼 `commands`에 전체 테스트를 넣어도 됩니다. 테스트를 분리하면 `commands`에는 매번 실행할 검사만 남깁니다. 공통 검사가 없으면 빈 배열로 둡니다.
+- `tests.by_path`에는 해당 명령으로 영향을 모두 검사할 수 있는 파일만 저장소 루트 기준 경로로 적습니다. 위 예에서 `tests/test_total.py`만 바뀌면 해당 파일만 테스트합니다. 변경 파일이 여러 개면 각 파일의 명령을 한 번씩 실행합니다.
+- 새 파일이나 공용 코드 등 등록하지 않은 경로가 하나라도 섞이거나 등록한 파일이 사라졌으면 `tests.full`을 실행합니다. `.agent-checks.json` 또는 `requires` 파일의 변경과 Git이 변경 경로를 읽지 못한 경우도 전체 테스트를 실행합니다. 경로를 등록하기 전에는 `by_path`를 빈 객체로 둡니다.
+- 문서(`*.md`)는 테스트 범위를 고를 때 제외하고, 문서만 바뀌었으면 언어 검사를 건너뜁니다. `requires`에 지정한 파일은 확장자와 관계없이 검사 대상입니다.
 - 도구가 없거나 모두 합쳐 480초를 넘기면 통과로 치지 않고 "미확인"으로 보고하게 합니다. 오래 걸리는 테스트는 CI에 맡기고 여기서는 뺍니다.
 - 예전에 훅을 넣은 프로젝트에 이 파일을 더할 때는 훅 설정 두 곳의 Stop `timeout`을 120에서 600으로 올립니다. 훅이 먼저 끊기면 막지 못합니다.
 

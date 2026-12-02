@@ -12,7 +12,9 @@
 | `checks.yml` | 저장소 검사 GitHub Actions. PR이면 기준 브랜치 이후 커밋의 제목도 검사 | `.github/workflows/` |
 | `lang/<언어>.yml` | 언어별 빌드·포맷·린트·테스트 GitHub Actions (java, python, typescript, dart, go). 프로젝트 테스트가 하나도 없으면 실패 | `.github/workflows/` |
 
-새 프로젝트는 `scripts/new_project.py`가 이 파일들을 알맞은 위치에 넣어 줍니다. 검사·훅 스크립트와 테스트는 `scripts/sync_rules.py`가 넣고, 원본이 바뀌면 같은 명령으로 다시 반영합니다.
+공유 프로젝트의 CI는 PR과 `main` 푸시마다 저장소 검사와 언어별 빌드·테스트를 실행합니다. 기본 브랜치 이름을 바꾸면 두 워크플로의 `on.push.branches`도 맞춥니다. 검사·훅 도구 자체 테스트는 해당 스크립트·테스트, 훅 설정, `.agent-checks.json`, 저장소 검사 워크플로가 바뀌었거나 기준 커밋을 읽을 수 없을 때 실행합니다.
+
+새 프로젝트의 CI 구성은 [프로젝트 생성 스크립트](../../scripts/new_project.py)가 담당합니다. 검사·훅 스크립트와 테스트는 [동기화 스크립트](../../scripts/sync_rules.py)로 다시 반영합니다.
 
 로컬에서 확인:
 

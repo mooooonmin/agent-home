@@ -175,8 +175,10 @@ class RepoHookTest(unittest.TestCase):
 class ProjectChecksHookTest(unittest.TestCase):
     """끝내기 전에 .agent-checks.json의 언어 검사·테스트를 돌리는지 확인합니다."""
 
-    def configure(self, repo, *commands, requires="app.toml"):
+    def configure(self, repo, *commands, requires="app.toml", tests=None):
         config = {"requires": requires, "commands": [list(command) for command in commands]}
+        if tests is not None:
+            config["tests"] = tests
         (repo.root / hooks.PROJECT_CHECKS_FILE).write_text(json.dumps(config), encoding="utf-8")
         (repo.root / "app.toml").write_text("", encoding="utf-8")
 
@@ -196,6 +198,66 @@ class ProjectChecksHookTest(unittest.TestCase):
             self.configure(repo, [sys.executable, "-c", "pass"])
             self.assertEqual(self.stop(repo), (hooks.EXIT_ALLOW, ""))
 
+    def test_변경한_경로가_모두_등록되어야_해당_테스트만_실행한다(self):
+        with TempGitRepo() as repo:
+            def marker(name):
+                return [sys.executable, "-c", f"print('{name}'); raise SystemExit(1)"]
+
+            cases = {"one.py": marker("one"), "two.py": marker("two"), "again.py": marker("one")}
+            self.configure(repo, marker("lint"), tests={"full": marker("full"), "by_path": cases})
+            (repo.root / "check.py").touch()
+            (repo.root / "one.py").touch()
+            repo.git("add", "-A")
+            repo.git("commit", "-qm", "init")
+            repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            (repo.root / "two.py").touch()
+            repo.git("add", "two.py")
+            repo.git("commit", "-qm", "add two")
+            (repo.root / "again.py").touch()
+            (repo.root / "CHANGELOG.md").touch()
+            (repo.root / "one.py").write_text("changed", encoding="utf-8")
+            code, output = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            for name in ("lint", "one", "two"):
+                self.assertEqual(output.count(f"print('{name}')"), 1)
+            self.assertNotIn("print('full')", output)
+
+            (repo.root / "shared.py").touch()
+            output = self.stop(repo)[1]
+            self.assertIn("print('full')", output)
+            self.assertNotIn("print('two')", output)
+            (repo.root / "shared.py").unlink()
+            repo.git("rm", "-f", "one.py")
+            self.assertIn("print('full')", self.stop(repo)[1])
+
+    def test_공통_명령이_없이_전체_테스트만_등록할_수_있다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, tests={"full": [sys.executable, "-c", "raise SystemExit(3)"], "by_path": {}})
+            self.assertIn("종료 코드 3", self.stop(repo)[1])
+
+    def test_이름을_바꾼_파일은_이전_경로까지_포함한다(self):
+        with TempGitRepo() as repo:
+            repo.commit("shared.py")
+            repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            repo.git("mv", "shared.py", "new.py")
+            self.assertEqual(hooks.changed_files(repo.root), {"shared.py", "new.py"})
+            repo.git("commit", "-qm", "rename")
+            self.assertEqual(hooks.changed_files(repo.root), {"shared.py", "new.py"})
+
+    def test_첫_커밋_전에도_스테이징과_미추적_파일을_읽는다(self):
+        with TempGitRepo() as repo:
+            (repo.root / " first.py").touch()
+            repo.git("add", " first.py")
+            (repo.root / "second.py").touch()
+            self.assertEqual(hooks.changed_files(repo.root), {" first.py", "second.py"})
+
+    def test_경로_조회를_일부만_성공하면_전체_테스트를_실행한다(self):
+        with TempGitRepo() as repo:
+            repo.commit()
+            self.configure(repo, tests={"full": [sys.executable, "-c", "raise SystemExit(4)"], "by_path": {}})
+            with mock.patch.object(hooks, "git_output", side_effect=["readme.md\0", None]):
+                self.assertIn("종료 코드 4", hooks.project_check_problems(repo.root)[0])
+
     def test_저장소_검사와_언어_검사의_실패를_함께_알린다(self):
         with TempGitRepo() as repo:
             self.configure(repo, [sys.executable, "-c", "print('lang-failed'); raise SystemExit(1)"])
@@ -209,6 +271,24 @@ class ProjectChecksHookTest(unittest.TestCase):
         with TempGitRepo() as repo:
             self.configure(repo, [sys.executable, "-c", "raise SystemExit(1)"], requires="missing.toml")
             self.assertEqual(self.stop(repo)[0], hooks.EXIT_ALLOW)
+
+    def test_기존_뼈대_파일을_삭제하거나_이름을_바꾸면_전체_검사를_실행한다(self):
+        with TempGitRepo() as repo:
+            self.configure(repo, ["missing-linter-for-test"],
+                           tests={"full": [sys.executable, "-c", "raise SystemExit(4)"], "by_path": {}})
+            (repo.root / "check.py").touch()
+            repo.git("add", "-A")
+            repo.git("commit", "-qm", "init")
+            repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+            (repo.root / "app.toml").unlink()
+            self.assertIn("종료 코드 4", self.stop(repo)[1])
+            repo.git("restore", "app.toml")
+            repo.git("mv", "app.toml", "new.toml")
+            repo.git("commit", "-qm", "rename")
+            code, output = self.stop(repo)
+            self.assertEqual(code, hooks.EXIT_BLOCK)
+            self.assertIn("미확인", output)
+            self.assertIn("종료 코드 4", output)
 
     def test_문서만_바뀌었으면_돌리지_않는다(self):
         with TempGitRepo() as repo:
@@ -249,7 +329,9 @@ class ProjectChecksHookTest(unittest.TestCase):
 
     def test_설정을_읽을_수_없으면_조용히_넘어가지_않는다(self):
         with TempGitRepo() as repo:
-            for text in ("{", "[]", '{"requires": "a", "commands": "pytest"}', '{"requires": "a", "commands": [[]]}'):
+            for text in ("{", "[]", '{"requires": "a", "commands": "pytest"}', '{"requires": "a", "commands": [[]]}',
+                         '{"requires": "a", "commands": [], "tests": {"by_path": {}}}',
+                         '{"requires": "a", "commands": [], "tests": {"full": ["x"], "by_path": {"a": []}}}'):
                 with self.subTest(text=text):
                     (repo.root / hooks.PROJECT_CHECKS_FILE).write_text(text, encoding="utf-8")
                     code, message = self.stop(repo)
