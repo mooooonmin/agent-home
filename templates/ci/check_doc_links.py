@@ -11,6 +11,7 @@
 깨진 참조가 있으면 종료 코드 1로 끝납니다.
 """
 import argparse
+import html
 import os
 import re
 import subprocess
@@ -60,8 +61,10 @@ def lines_outside_code(text):
 
 
 def slugify(title):
-    title = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)  # [text](url) -> text
+    # [text](url) -> text. 글자 안에 대괄호가 한 겹 더 있어도 맞춥니다: [<sup>[TOC]</sup>](#toc)
+    title = re.sub(r"\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\([^)]*\)", r"\1", title)
     title = re.sub(r"<[^>]+>", "", title)  # HTML 태그
+    title = html.unescape(title)  # &nbsp; 같은 엔티티를 글자로 풂. 문자가 아닌 것은 아래에서 빠짐
     title = title.replace("`", "").replace("*", "")
     title = title.strip().lower()
     # GitHub처럼 문자(L)·결합 문자(M, 이모지 변형 선택자 포함)·숫자(N)·밑줄류(Pc)·하이픈·공백만 남깁니다.

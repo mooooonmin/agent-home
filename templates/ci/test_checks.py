@@ -82,6 +82,14 @@ class DocLinksTest(unittest.TestCase):
             repo.write("b.md", "[x](a.md#️-먼저-읽어-주세요--사용-범위)\n")
             self.assertEqual(self.errors(repo), [])
 
+    def test_HTML_엔티티와_링크가_든_제목_앵커를_맞춘다(self):
+        # GitHub는 &nbsp;를 공백 문자로 풀어 앵커에서 빼고, 링크 글자 안의 대괄호([TOC])는 글자만 남깁니다.
+        with TempRepo() as repo:
+            repo.write("a.md", "## :anger: &nbsp;Table of Contents\n"
+                               "#### CLI Tools &nbsp;[<sup>[TOC]</sup>](#anger-table-of-contents)\n")
+            repo.write("b.md", "[x](a.md#anger-table-of-contents)\n[y](a.md#cli-tools-toc)\n")
+            self.assertEqual(self.errors(repo), [])
+
     def test_UTF8이_아닌_문서는_멈추지_않고_알린다(self):
         with TempRepo() as repo:
             (repo.root / "utf16.md").write_text("# 제목\n", encoding="utf-16")
