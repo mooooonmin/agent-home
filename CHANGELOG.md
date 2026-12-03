@@ -57,6 +57,7 @@ agent-home(예전 이름 claude-home)의 주요 변경 사항을 기록합니다
 - 끝내기 전 훅: Windows에서 검사 스크립트가 cp949로 출력하면 읽다가 오류가 나 실패 이유가 `None`으로 보이던 문제. 검사를 `-X utf8`로 돌림
 - `test_agent_hooks.py`: 경로 구분자를 `/`로 가정해 Windows에서 실패하던 테스트 2개
 - CI에 Windows 작업을 더해 검사·동기화 도구 테스트를 Windows에서도 돌림
+- `check_doc_links.py`: 제목에 `&nbsp;` 같은 HTML 엔티티나 `[<sup>[TOC]</sup>](#...)`처럼 대괄호가 겹친 링크가 있으면 GitHub와 다른 앵커를 만들어 멀쩡한 목차 링크를 깨진 것으로 보던 문제
 
 ## 2026-11-05
 
