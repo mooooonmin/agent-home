@@ -19,6 +19,7 @@ agent-home(예전 이름 claude-home)의 주요 변경 사항을 기록합니다
 
 ### 변경
 
+- `new-project` 스킬: Python 뼈대를 `uv init --python <버전>`으로 만들어 요구 버전을 PC의 Python에 맞춤. `docs/setup.md` 문제 해결: Git Bash에서 Python 한글 출력이 깨질 때 `PYTHONUTF8=1` (첫 실제 프로젝트 todo-cli에서 확인)
 - 신규 프로젝트의 실행 계획에서 중복 완료 기록을 줄이고, 동일한 조건에서 확인한 검사 결과를 재사용하도록 초기 구축 절차 정리
 
 - 새 프로젝트의 훅은 사용하는 도구에서 확인하고, 규격에 맞는 커밋 제목으로 기본 브랜치 차단 사유를 검증하도록 안내
