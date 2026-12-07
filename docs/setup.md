@@ -278,6 +278,7 @@ agent-home이 규칙의 원본입니다. 규칙은 항상 여기서 고치고 �
 |---|---|---|
 | `git init`이 실패했다는 경고 (`Filename too long`) | Windows 경로 길이 제한(260자) | 더 짧은 경로에 만들거나 `git config --global core.longpaths true` |
 | 한글이 깨져 보임 | 터미널 인코딩 | Windows Terminal 등 UTF-8 터미널을 쓰고, 파일은 UTF-8로 저장 |
+| Git Bash에서 Python 프로그램의 한글 출력이 깨짐 (`�ѱ�`) | Windows의 Python은 출력을 콘솔이 아닌 곳(Git Bash, 파이프, 파일)으로 보낼 때 cp949를 씀 | `PYTHONUTF8=1`을 설정. Git Bash는 `~/.bashrc`에 `export PYTHONUTF8=1`. 저장 파일은 `encoding="utf-8"`로 써 영향이 없음 |
 | `gh` 명령이 권한 오류 | 로그인 안 됨 또는 권한 부족 | `gh auth login`, 비공개 저장소는 `repo` 권한 필요 |
 | 클라우드 세션이 규칙을 안 따름 | 고른 저장소에 규칙이 없거나 `CLAUDE.md`가 `AGENTS.md`를 가져오지 않음 | 그 저장소 `AGENTS.md`에 공통 규칙 표시가 있고 `CLAUDE.md`에 `@AGENTS.md` 줄이 있는지 확인 (`repo_checks.py`가 뒤쪽을 검사) |
 | Codex가 규칙 뒷부분을 모름 | `AGENTS.md`가 Codex 기본 한도(32KiB)를 넘어 잘림 | `repo_checks.py`로 크기를 확인하고 자세한 내용을 담당 문서로 옮김 |

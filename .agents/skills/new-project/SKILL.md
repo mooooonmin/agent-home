@@ -44,7 +44,7 @@ agent-home 기준으로 새 프로젝트를 만들고 체계적으로 시작합�
 | 언어 | 도구 | 이어서 할 일 |
 |---|---|---|
 | java | Spring Initializr(start.spring.io, Gradle·Java 17) 또는 `gradle init` | `templates/lint/java/spotless.gradle`을 `build.gradle`에 붙이고 `ArchitectureTest.java`를 테스트 폴더에 넣어 패키지 이름을 맞춤 |
-| python | `uv init` 또는 `pyproject.toml` 직접 작성 (`src/` 구조) | 계층이 있으면 `templates/lint/python/importlinter.toml` 적용, 개발 의존성은 `requirements-dev.txt`에 `==`로 고정 |
+| python | `uv init --python <버전>` 또는 `pyproject.toml` 직접 작성 (`src/` 구조). `<버전>`은 `python --version`의 주·부 버전(예: `3.12`). 빼면 uv가 PC의 Python과 관계없이 자기 기본값(예: `>=3.13`)을 적어, 그보다 낮은 PC의 Python으로는 설치되지 않음 | 계층이 있으면 `templates/lint/python/importlinter.toml` 적용, 개발 의존성은 `requirements-dev.txt`에 `==`로 고정 |
 | typescript | 용도에 맞는 공식 생성기(Vite 등) | `templates/lint/typescript/tsconfig.strict.json` 항목을 `tsconfig.json`에 합치고 ESLint·Prettier 설치 |
 | dart | `flutter create --project-name <이름> .` (기존 파일은 덮어쓰지 않음) | 생성된 `analysis_options.yaml`이 우리 것으로 남았는지 확인 |
 | go | `go mod init <모듈 경로>` | `cmd/`, `internal/` 구조로 시작 |
